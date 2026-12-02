@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fond de l'icône : une ville de nuit (rues), une lueur toxique et trois griffures de zombie -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#0B0D0A"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <!-- Rues -->
+    <path
+        android:pathData="M-8,30L116,82 M18,-8L70,116 M-8,92L116,58 M84,-8L52,116"
+        android:strokeWidth="5"
+        android:strokeColor="#1A2117"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M-8,62L60,-8 M48,116L116,40 M-8,8L40,116"
+        android:strokeWidth="2.5"
+        android:strokeColor="#151B13"
+        android:strokeLineCap="round" />
+
+    <!-- Lueur derrière l'épingle -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="46"
+                android:gradientRadius="44"
+                android:type="radial">
+                <item android:color="#40B4F03C" android:offset="0" />
+                <item android:color="#00B4F03C" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Griffures -->
+    <path
+        android:fillColor="#E02B2B"
+        android:pathData="M60,16Q72.5,42.6 82,72Q65.5,45.4 60,16Z M69,14Q81.5,40.6 91,70Q74.5,43.4 69,14Z M78,12Q90.5,38.6 99,66Q83.5,41.4 78,12Z" />
+</vector>

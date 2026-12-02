@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Panneau « Comment survivre » (règles du jeu) -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="32dp">
+
+        <View
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/bg_handle" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:drawablePadding="10dp"
+            android:gravity="center_vertical"
+            android:text="@string/rules_title"
+            android:textAppearance="@style/TextAppearance.RM.Headline"
+            app:drawableStartCompat="@drawable/ic_help"
+            app:drawableTint="@color/toxic" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_bags_title"
+            app:drawableStartCompat="@drawable/ic_bag"
+            app:drawableTint="@color/loot" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_bags_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_exit_title"
+            app:drawableStartCompat="@drawable/ic_flag"
+            app:drawableTint="@color/toxic" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_exit_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_silent_title"
+            app:drawableStartCompat="@drawable/ic_volume_off"
+            app:drawableTint="@color/toxic" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_silent_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_loud_title"
+            app:drawableStartCompat="@drawable/ic_volume_up"
+            app:drawableTint="@color/blood" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_loud_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_lives_title"
+            app:drawableStartCompat="@drawable/ic_heart"
+            app:drawableTint="@color/blood" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_lives_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_streets_title"
+            app:drawableStartCompat="@drawable/ic_skull"
+            app:drawableTint="@color/blood" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_streets_body" />
+
+        <!-- Les zombies -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="@string/rules_zombies"
+            android:textAppearance="@style/TextAppearance.RM.Caption" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/zombie_walker"
+            app:drawableStartCompat="@drawable/ic_dot"
+            app:drawableTint="@color/blood" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/zombie_walker_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/zombie_runner"
+            app:drawableStartCompat="@drawable/ic_dot"
+            app:drawableTint="@color/zombie_runner" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/zombie_runner_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/zombie_screamer"
+            app:drawableStartCompat="@drawable/ic_dot"
+            app:drawableTint="@color/zombie_screamer" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/zombie_screamer_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/zombie_stalker"
+            app:drawableStartCompat="@drawable/ic_dot"
+            app:drawableTint="@color/zombie_stalker" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/zombie_stalker_body" />
+
+        <!-- Les objets -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="@string/rules_items"
+            android:textAppearance="@style/TextAppearance.RM.Caption" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/item_lure"
+            app:drawableStartCompat="@drawable/ic_lure"
+            app:drawableTint="@color/toxic" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/item_lure_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/item_adrenaline"
+            app:drawableStartCompat="@drawable/ic_syringe"
+            app:drawableTint="@color/toxic" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/item_adrenaline_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/item_extra_life"
+            app:drawableStartCompat="@drawable/ic_heart_plus"
+            app:drawableTint="@color/blood" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/item_extra_life_body" />
+
+        <!-- Les modes -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="@string/rules_modes"
+            android:textAppearance="@style/TextAppearance.RM.Caption" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/mode_classic"
+            app:drawableStartCompat="@drawable/ic_flag"
+            app:drawableTint="@color/toxic" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/mode_classic_hint" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/mode_survival"
+            app:drawableStartCompat="@drawable/ic_skull"
+            app:drawableTint="@color/blood" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/mode_survival_hint" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/mode_daily"
+            app:drawableStartCompat="@drawable/ic_calendar"
+            app:drawableTint="@color/loot" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/mode_daily_hint" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

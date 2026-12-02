@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marqueur de carte : extraction verrouillée (épingle rouge, pointe en bas) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="38dp"
+    android:height="46dp"
+    android:viewportWidth="36"
+    android:viewportHeight="44">
+    <path
+        android:fillColor="#FF3B3B"
+        android:pathData="M18,42C13,35 3,26 3,17A15,15 0,1 1,33 17C33,26 23,35 18,42Z"
+        android:strokeWidth="2"
+        android:strokeColor="#070807" />
+    <group
+        android:scaleX="0.8"
+        android:scaleY="0.8"
+        android:translateX="8"
+        android:translateY="7">
+        <path
+            android:fillColor="#0B0D0A"
+            android:pathData="M14.4,6L14,4H5v17h2v-7h5.6l0.4,2h7V6z" />
+    </group>
+</vector>

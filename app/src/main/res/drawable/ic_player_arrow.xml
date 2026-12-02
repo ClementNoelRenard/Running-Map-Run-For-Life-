@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le joueur sur la carte : flèche vert toxique orientée dans le sens de la course -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="34dp"
+    android:height="34dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#B4F03C"
+        android:pathData="M12,2.5L4.6,20.3l0.7,0.7L12,18l6.7,3 0.7,-0.7z"
+        android:strokeWidth="1.4"
+        android:strokeColor="#070807"
+        android:strokeLineJoin="round" />
+</vector>

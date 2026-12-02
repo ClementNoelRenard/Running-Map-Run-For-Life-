@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Seul ce dossier du cache est partageable : la capture du score. -->
 <paths>
-    <external-path
-        name="osmdroid"
-        path="." />
+    <cache-path
+        name="shared_images"
+        path="images/" />
 </paths>

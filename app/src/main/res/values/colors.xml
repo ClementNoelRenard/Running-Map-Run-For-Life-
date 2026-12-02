@@ -1,5 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <!--
+        Palette « RunningMap »
+        nuit urbaine (fonds) · vert toxique (survie, action) · rouge sang (danger) · ambre (butin)
+    -->
+    <color name="night_900">#FF0B0D0A</color>
+    <color name="night_800">#FF121510</color>
+    <color name="night_700">#FF1A1E17</color>
+    <color name="night_600">#FF252B21</color>
+    <color name="night_500">#FF353D30</color>
+
+    <color name="toxic">#FFB4F03C</color>
+    <color name="toxic_soft">#33B4F03C</color>
+    <color name="on_toxic">#FF0B0D0A</color>
+
+    <color name="blood">#FFFF3B3B</color>
+    <color name="blood_deep">#FFB3261E</color>
+    <color name="blood_soft">#33FF3B3B</color>
+
+    <color name="loot">#FFFFB020</color>
+    <color name="loot_soft">#33FFB020</color>
+
+    <!-- Types de zombies (carte et légende) -->
+    <color name="zombie_runner">#FFFF9F1C</color>
+    <color name="zombie_screamer">#FFB266FF</color>
+    <color name="zombie_stalker">#FFD9D9D9</color>
+
+    <color name="ink">#FFF2F5EE</color>
+    <color name="ink_muted">#FF9AA394</color>
+    <color name="ink_faint">#FF5F685A</color>
+
+    <!-- Verre fumé du HUD posé sur la carte -->
+    <color name="glass">#E6121510</color>
+    <color name="glass_stroke">#1FFFFFFF</color>
+    <color name="scrim_strong">#EB0B0D0A</color>
 </resources>

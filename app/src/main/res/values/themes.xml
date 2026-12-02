@@ -1,16 +1,222 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.Zombie_map" parent="Theme.Material3.DayNight.NoActionBar">
+<resources>
+    <!-- Thème sombre unique : un jeu de nuit, quel que soit le réglage du téléphone -->
+    <style name="Theme.Zombie_map" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/toxic</item>
+        <item name="colorOnPrimary">@color/on_toxic</item>
+        <item name="colorPrimaryContainer">@color/night_600</item>
+        <item name="colorOnPrimaryContainer">@color/toxic</item>
+        <item name="colorSecondary">@color/loot</item>
+        <item name="colorOnSecondary">@color/on_toxic</item>
+        <item name="colorSecondaryContainer">@color/night_600</item>
+        <item name="colorOnSecondaryContainer">@color/ink</item>
+        <item name="colorError">@color/blood</item>
 
-        <item name="colorPrimary">#B3261E</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">#FFB300</item>
-        <item name="colorOnSecondary">#000000</item>
+        <item name="android:colorBackground">@color/night_900</item>
+        <item name="colorSurface">@color/night_800</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorOnSurfaceVariant">@color/ink_muted</item>
+        <item name="colorSurfaceContainerLow">@color/night_800</item>
+        <item name="colorSurfaceContainer">@color/night_800</item>
+        <item name="colorSurfaceContainerHigh">@color/night_700</item>
+        <item name="colorOutline">@color/night_500</item>
+        <item name="colorOutlineVariant">@color/night_600</item>
 
-        <item name="android:colorBackground">#000000</item>
-        <item name="colorSurface">#1C1B1F</item>
-        <item name="colorOnSurface">#FFFFFF</item>
+        <item name="android:windowBackground">@color/night_900</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.RM.BottomSheet</item>
+        <!-- Pas de teinte verte automatique sur les surfaces surélevées : couleurs exactes de la palette -->
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
 
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">false</item>
+    <!-- ===================== Textes ===================== -->
+
+    <!-- Bebas Neue : titres, chiffres du HUD -->
+    <style name="TextAppearance.RM.Display" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="fontFamily">@font/bebas_neue</item>
+        <item name="android:fontFamily">@font/bebas_neue</item>
+        <item name="android:textSize">56sp</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <style name="TextAppearance.RM.Headline" parent="TextAppearance.RM.Display">
+        <item name="android:textSize">32sp</item>
+    </style>
+
+    <style name="TextAppearance.RM.Stat" parent="TextAppearance.RM.Display">
+        <item name="android:textSize">30sp</item>
+        <item name="android:letterSpacing">0.03</item>
+    </style>
+
+    <!-- Petites étiquettes en capitales (TEMPS, VIES, SACS…) -->
+    <style name="TextAppearance.RM.Caption" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0.14</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:textColor">@color/ink_muted</item>
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="TextAppearance.RM.Body" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textColor">@color/ink_muted</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+    </style>
+
+    <!-- ===================== Boutons ===================== -->
+
+    <style name="Widget.RM.Button.Primary" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/toxic</item>
+        <item name="android:textColor">@color/on_toxic</item>
+        <item name="iconTint">@color/on_toxic</item>
+        <item name="fontFamily">@font/bebas_neue</item>
+        <item name="android:fontFamily">@font/bebas_neue</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:minHeight">60dp</item>
+        <item name="cornerRadius">18dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">10dp</item>
+        <item name="iconSize">24dp</item>
+    </style>
+
+    <style name="Widget.RM.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="backgroundTint">@color/night_600</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="iconTint">@color/toxic</item>
+        <item name="fontFamily">@font/bebas_neue</item>
+        <item name="android:fontFamily">@font/bebas_neue</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">8dp</item>
+    </style>
+
+    <style name="Widget.RM.Button.Danger" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="strokeColor">@color/blood</item>
+        <item name="android:textColor">@color/blood</item>
+        <item name="iconTint">@color/blood</item>
+        <item name="fontFamily">@font/bebas_neue</item>
+        <item name="android:fontFamily">@font/bebas_neue</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="iconGravity">textStart</item>
+    </style>
+
+    <!-- Bouton rond du HUD (3D, pause) -->
+    <style name="Widget.RM.Button.Hud" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="backgroundTint">@color/night_600</item>
+        <item name="iconTint">@color/ink</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="fontFamily">@font/bebas_neue</item>
+        <item name="android:fontFamily">@font/bebas_neue</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">24dp</item>
+    </style>
+
+    <!-- Objet utilisable en jeu (icône + quantité) -->
+    <style name="Widget.RM.Button.Item" parent="Widget.Material3.Button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="backgroundTint">@color/night_700</item>
+        <item name="strokeColor">@color/toxic</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="iconTint">@color/toxic</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="fontFamily">@font/bebas_neue</item>
+        <item name="android:fontFamily">@font/bebas_neue</item>
+        <item name="android:textSize">20sp</item>
+        <item name="cornerRadius">26dp</item>
+        <item name="iconPadding">6dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">18dp</item>
+    </style>
+
+    <!-- Choix de difficulté (groupe à sélection unique) -->
+    <style name="Widget.RM.Button.Toggle" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="backgroundTint">@color/toggle_background</item>
+        <item name="android:textColor">@color/toggle_content</item>
+        <item name="iconTint">@color/toggle_content</item>
+        <item name="strokeColor">@color/night_500</item>
+        <item name="fontFamily">@font/bebas_neue</item>
+        <item name="android:fontFamily">@font/bebas_neue</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="iconGravity">top</item>
+        <item name="iconPadding">2dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <!-- ===================== Composants ===================== -->
+
+    <style name="Widget.RM.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">@color/night_800</item>
+        <item name="cardCornerRadius">24dp</item>
+        <item name="strokeColor">@color/night_600</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="contentPadding">20dp</item>
+    </style>
+
+    <style name="Widget.RM.Slider" parent="Widget.Material3.Slider">
+        <item name="thumbColor">@color/toxic</item>
+        <item name="trackColorActive">@color/toxic</item>
+        <item name="trackColorInactive">@color/night_600</item>
+        <item name="haloColor">@color/toxic_soft</item>
+        <item name="tickVisible">false</item>
+        <item name="labelBehavior">gone</item>
+    </style>
+
+    <!-- Règles du jeu : titre avec icône, puis texte aligné sous le titre -->
+    <style name="RM.RuleTitle" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">20dp</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="RM.RuleBody" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">36dp</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.RM.Body</item>
+    </style>
+
+    <!-- Panneaux qui montent du bas (scores, règles) -->
+    <style name="ThemeOverlay.RM.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.RM.BottomSheet</item>
+    </style>
+
+    <style name="Widget.RM.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/night_800</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.RM.Sheet</item>
+    </style>
+
+    <style name="ShapeAppearance.RM.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
     </style>
 </resources>

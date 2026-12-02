@@ -1,3 +1,234 @@
-<resources>
-    <string name="app_name">zombie_map</string>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">RunningMap</string>
+    <string name="app_title">RUNNING MAP</string>
+    <string name="app_tagline">RUN FOR YOUR LIFE</string>
+
+    <!-- Menu -->
+    <string name="caption_difficulty">Difficulté</string>
+    <string name="caption_zone">Zone de jeu</string>
+    <string name="caption_bags_to_collect">Sacs à récupérer</string>
+    <string name="difficulty_easy">Lents</string>
+    <string name="difficulty_normal">Moyens</string>
+    <string name="difficulty_hard">Enragés</string>
+    <string name="difficulty_easy_hint">Ils marchent (≈ 4 km/h). Idéal pour débuter.</string>
+    <string name="difficulty_normal_hint">Ils trottinent (≈ 10 km/h). Il va falloir courir.</string>
+    <string name="difficulty_hard_hint">Ils sprintent (≈ 22 km/h). Discrétion obligatoire…</string>
+    <string name="radius_meters">%1$d m</string>
+    <string name="radius_km">%1$.1f km</string>
+    <string name="menu_play">SURVIVRE</string>
+    <string name="menu_record">Record avec ces réglages : %1$s · %2$s</string>
+    <string name="menu_no_record">Pas encore de victoire avec ces réglages</string>
+    <string name="menu_scores">SCORES</string>
+    <string name="menu_rules">RÈGLES</string>
+
+    <!-- HUD -->
+    <string name="hud_speed">%1$.1f</string>
+    <string name="hud_speed_unit">KM/H</string>
+    <string name="hud_silent">SILENCIEUX</string>
+    <string name="hud_loud">BRUYANT</string>
+    <string name="hud_pause">Pause</string>
+    <string name="hud_3d">3D</string>
+    <string name="hud_2d">2D</string>
+    <string name="hud_recenter">Recentrer sur moi</string>
+    <string name="hud_lives">Vies restantes</string>
+    <string name="hud_timer_default">00:00</string>
+    <string name="hud_objectives">%1$d/%2$d</string>
+    <string name="caption_time">Temps</string>
+    <string name="caption_lives">Vies</string>
+    <string name="caption_bags">Sacs</string>
+    <string name="caption_distance">Distance</string>
+    <plurals name="hud_hunted">
+        <item quantity="one">%d ZOMBIE TE TRAQUE</item>
+        <item quantity="other">%d ZOMBIES TE TRAQUENT</item>
+    </plurals>
+
+    <!-- Pause -->
+    <string name="pause_title">PAUSE</string>
+    <string name="pause_subtitle" tools:ignore="Typos">Les zombies t\'attendent…</string>
+    <string name="pause_resume">REPRENDRE</string>
+    <string name="pause_abandon">ABANDONNER</string>
+
+    <!-- Fin de partie -->
+    <string name="result_brand">RUNNINGMAP · RUN FOR YOUR LIFE</string>
+    <string name="result_victory">VICTOIRE !</string>
+    <string name="result_defeat">DÉVORÉ…</string>
+    <string name="result_abandon">ABANDON</string>
+    <string name="result_new_record">NOUVEAU RECORD</string>
+    <string name="result_bags">%1$d/%2$d</string>
+    <string name="result_settings">%1$s · zone %2$d m</string>
+    <string name="result_share">PARTAGER</string>
+    <string name="result_menu">MENU</string>
+    <!-- Toujours au moins 3 sacs (minimum du menu) : pas besoin de pluriel -->
+    <string name="share_text_victory" tools:ignore="PluralsCandidate">J\'ai échappé à la horde : %1$d sacs, %2$s en %3$s ! #RunningMap</string>
+    <string name="share_text_defeat">La horde m\'a eu après %1$s et %2$s… #RunningMap</string>
+
+    <!-- Tableau des scores -->
+    <string name="scores_title">TABLEAU DES SCORES</string>
+    <string name="scores_games">Parties</string>
+    <string name="scores_wins">Victoires</string>
+    <string name="scores_distance">Parcourus</string>
+    <string name="scores_records">Records</string>
+    <string name="scores_recent">Dernières parties</string>
+    <string name="scores_empty">Aucune partie pour l\'instant. Va courir !</string>
+    <string name="scores_no_record">Pas encore de victoire. Le premier record t\'attend.</string>
+    <string name="scores_record_title">%1$s · zone %2$d m</string>
+    <!-- Toujours au moins 3 sacs (minimum du menu) : pas besoin de pluriel -->
+    <string name="scores_record_subtitle" tools:ignore="PluralsCandidate">%1$d sacs · %2$s parcourus</string>
+    <string name="scores_recent_subtitle" tools:ignore="PluralsCandidate">%1$s · %2$s · %3$d/%4$d sacs · %5$s</string>
+    <plurals name="scores_recent_survival">
+        <item quantity="one">%1$s · %2$d sac · %3$s</item>
+        <item quantity="other">%1$s · %2$d sacs · %3$s</item>
+    </plurals>
+
+    <!-- Règles -->
+    <string name="rules_title">COMMENT SURVIVRE</string>
+    <string name="rules_bags_title">Récupère les sacs</string>
+    <string name="rules_bags_body">Entre dans le halo ambré d\'un sac pour le ramasser. Ils sont tous posés dans des rues.</string>
+    <string name="rules_exit_title">Rejoins l\'extraction</string>
+    <string name="rules_exit_body">Quand tu as tous les sacs, l\'épingle rouge passe au vert : entre dans son halo pour gagner.</string>
+    <string name="rules_silent_title">Sous 5 km/h, tu es silencieux</string>
+    <string name="rules_silent_body">Un zombie ne te repère alors qu\'à 20 m, s\'il te voit.</string>
+    <string name="rules_loud_title">Au-dessus, ils t\'entendent</string>
+    <string name="rules_loud_body">À 200 m à la ronde… et chaque zombie qui te chasse entraîne ceux qui sont autour de lui.</string>
+    <string name="rules_lives_title">3 vies</string>
+    <string name="rules_lives_body">Après une morsure, tu as 3 secondes d\'invincibilité pour fuir.</string>
+    <string name="rules_streets_title">Ils suivent les rues</string>
+    <string name="rules_streets_body">Les zombies passent par les rues et ne te foncent dessus qu\'à 25 m. Le plan de ta zone est gardé : ensuite, plus besoin de réseau.</string>
+
+    <!-- Chargement -->
+    <string name="loading_title">PRÉPARATION DE LA ZONE</string>
+    <string name="loading_hint">Une seule fois par zone : ensuite la carte et les rues restent disponibles hors ligne.</string>
+    <string name="loading_skip">PASSER</string>
+    <string name="loading_skip_hint">Les zombies iront alors en ligne droite</string>
+    <string name="mode_roads">Les zombies suivent les rues !</string>
+    <string name="mode_roads_offline">Plan hors ligne : les zombies suivent les rues !</string>
+    <string name="mode_straight">Plan des rues indisponible : les zombies foncent en ligne droite.</string>
+
+    <!-- Modes de jeu -->
+    <string name="caption_mode">Mode</string>
+    <string name="mode_classic">Classique</string>
+    <string name="mode_survival">Survie</string>
+    <string name="mode_daily">Défi</string>
+    <string name="mode_classic_hint">Récupère tous les sacs, puis rejoins l\'extraction.</string>
+    <string name="mode_survival_hint">Pas d\'extraction : la horde grossit chaque minute et des ravitaillements tombent. Tiens le plus longtemps possible.</string>
+    <string name="mode_daily_hint">Une partie imposée, la même pour tout le monde aujourd\'hui. Bats ton record du jour !</string>
+    <string name="daily_title">DÉFI DU %1$s</string>
+    <string name="daily_details" tools:ignore="PluralsCandidate">%1$s · zone %2$s · %3$d sacs</string>
+    <plurals name="daily_streak">
+        <item quantity="one">Série : %d jour réussi</item>
+        <item quantity="other">Série : %d jours réussis d\'affilée</item>
+    </plurals>
+    <string name="daily_no_streak">Réussis le défi plusieurs jours d\'affilée !</string>
+    <string name="menu_daily_record">Record du jour : %1$s · %2$s</string>
+    <string name="menu_daily_no_record">Pas encore réussi aujourd\'hui</string>
+    <string name="menu_survival_record">Record de survie : %1$s · %2$s</string>
+    <string name="menu_survival_no_record">Pas encore de partie de survie à ce niveau</string>
+    <string name="result_settings_survival">Survie · %1$s</string>
+    <string name="result_settings_daily">Défi du jour · %1$s</string>
+
+    <!-- Rangs -->
+    <string name="rank_line">RANG : %1$s · %2$s</string>
+    <string name="rank_prey">PROIE</string>
+    <string name="rank_runner">COUREUR</string>
+    <string name="rank_survivor">SURVIVANT</string>
+    <string name="rank_veteran">VÉTÉRAN</string>
+    <string name="rank_legend">LÉGENDE</string>
+    <string name="rank_immortal">IMMORTEL</string>
+    <string name="rank_next">Encore %1$s pour devenir %2$s</string>
+    <string name="rank_top">Rang maximal atteint. Respect.</string>
+
+    <!-- Zombies -->
+    <string name="rules_zombies">Les zombies</string>
+    <string name="rules_items">Les objets (trouvés dans les sacs)</string>
+    <string name="rules_modes">Les modes de jeu</string>
+    <string name="zombie_walker">Marcheur</string>
+    <string name="zombie_walker_body">Le zombie ordinaire. Rouge vif quand il te chasse.</string>
+    <string name="zombie_runner">Coureur</string>
+    <string name="zombie_runner_body">Rare, mais presque deux fois plus rapide que les autres.</string>
+    <string name="zombie_screamer">Hurleur</string>
+    <string name="zombie_screamer_body">S\'il te repère, il hurle et lance toute la horde à 350 m à tes trousses.</string>
+    <string name="zombie_stalker">Traqueur</string>
+    <string name="zombie_stalker_body">Lent, mais il ne lâche jamais ta piste.</string>
+
+    <!-- Objets -->
+    <string name="item_lure">Leurre</string>
+    <string name="item_lure_body">Posé là où tu es, il attire la horde proche pendant 30 s. Fuis pendant ce temps !</string>
+    <string name="item_adrenaline">Adrénaline</string>
+    <string name="item_adrenaline_body">Pendant 30 s, tu restes silencieux même en sprintant.</string>
+    <string name="item_extra_life">Vie bonus</string>
+    <string name="item_extra_life_body">Te rend un cœur tout de suite (3 au maximum).</string>
+    <string name="item_found_lure">LEURRE TROUVÉ !</string>
+    <string name="item_found_adrenaline">ADRÉNALINE TROUVÉE !</string>
+    <string name="item_found_life">VIE BONUS !</string>
+    <string name="item_count">×%1$d</string>
+    <string name="effect_lure">LEURRE %1$d s</string>
+    <string name="effect_adrenaline">ADRÉNALINE %1$d s</string>
+    <string name="hud_silenced">ADRÉNALINE</string>
+
+    <!-- Annonces en jeu -->
+    <string name="banner_scream">UN HURLEUR A DONNÉ L\'ALERTE !</string>
+    <string name="banner_lure_placed">LEURRE POSÉ : FILE !</string>
+    <string name="banner_lure_over">LE LEURRE NE FAIT PLUS EFFET</string>
+    <string name="banner_adrenaline">ADRÉNALINE : SILENCE TOTAL !</string>
+    <string name="banner_adrenaline_over">FIN DE L\'ADRÉNALINE</string>
+    <string name="banner_wave">VAGUE %1$d : %2$d ZOMBIES</string>
+    <string name="banner_supply">RAVITAILLEMENT LARGUÉ !</string>
+    <string name="banner_survival_start">TIENS LE PLUS LONGTEMPS POSSIBLE !</string>
+
+    <!-- Badges -->
+    <string name="badges_title">Badges</string>
+    <string name="badges_count">%1$d / %2$d</string>
+    <string name="badge_unlocked">BADGE DÉBLOQUÉ : %1$s</string>
+    <string name="badge_first_run">Premier pas</string>
+    <string name="badge_first_run_body">Terminer une partie</string>
+    <string name="badge_first_win">Survivant</string>
+    <string name="badge_first_win_body">Gagner une partie</string>
+    <string name="badge_ten_k">10 km</string>
+    <string name="badge_ten_k_body">Courir 10 km en une partie</string>
+    <string name="badge_marathon">Marathonien</string>
+    <string name="badge_marathon_body">Cumuler 42,2 km</string>
+    <string name="badge_bags">Pilleur</string>
+    <string name="badge_bags_body">Récupérer 50 sacs</string>
+    <string name="badge_hard_win">Enragé</string>
+    <string name="badge_hard_win_body">Gagner face aux Enragés</string>
+    <string name="badge_flawless">Intouchable</string>
+    <string name="badge_flawless_body">Gagner sans être mordu</string>
+    <string name="badge_survivor">Increvable</string>
+    <string name="badge_survivor_body">Tenir 10 min en Survie</string>
+    <string name="badge_streak">Régulier</string>
+    <string name="badge_streak_body">3 défis du jour d\'affilée</string>
+
+    <!-- Scores (modes) -->
+    <string name="scores_survival">Records de survie</string>
+    <string name="scores_survival_title">Survie · %1$s</string>
+    <string name="scores_survival_subtitle">%1$s parcourus</string>
+    <string name="scores_daily">Défi du jour</string>
+
+    <!-- Export -->
+    <string name="export_gpx">GPX</string>
+    <string name="export_health">SANTÉ</string>
+    <string name="toast_gpx_saved">Parcours GPX enregistré : importe-le sur Strava, Garmin Connect…</string>
+    <string name="toast_gpx_empty">Parcours trop court pour être exporté</string>
+    <string name="toast_export_failed">Impossible d\'exporter le parcours</string>
+    <string name="health_unavailable">Santé Connect n\'est pas disponible sur ce téléphone</string>
+    <string name="health_saved">Course enregistrée dans Santé Connect</string>
+    <string name="health_denied">Autorisation refusée : rien n\'a été enregistré</string>
+    <string name="health_failed">Échec de l\'enregistrement dans Santé Connect</string>
+    <string name="health_session_title">RunningMap · %1$s</string>
+    <string name="health_privacy_title">RunningMap et Santé Connect</string>
+    <string name="health_privacy_body">RunningMap n\'écrit dans Santé Connect que les courses que tu choisis d\'exporter depuis l\'écran de fin de partie : type d\'activité (course), heure de début et de fin, distance et tracé GPS.\n\nL\'appli ne lit aucune donnée de santé et n\'envoie rien à un serveur : tout reste sur ton téléphone, dans Santé Connect.\n\nTu peux retirer l\'autorisation à tout moment dans les réglages de Santé Connect.</string>
+    <string name="close">FERMER</string>
+
+    <!-- Carte -->
+    <string name="map_attribution">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</string>
+
+    <!-- Messages -->
+    <string name="toast_waiting_gps">Attends le GPS…</string>
+    <string name="toast_gps_disabled">Active la localisation (GPS) du téléphone</string>
+    <string name="toast_permission_needed">Le jeu a besoin de ta position précise pour fonctionner</string>
+    <string name="toast_game_start">RÉCUPÈRE LES %1$d SACS !</string>
+    <string name="toast_extraction_open">EXTRACTION DÉVERROUILLÉE ! FONCE !</string>
+    <string name="toast_hit">TOUCHÉ ! Vies : %1$d</string>
+    <string name="toast_share_failed">Impossible de partager le score</string>
+    <string name="share_chooser">Partager mon parcours</string>
 </resources>

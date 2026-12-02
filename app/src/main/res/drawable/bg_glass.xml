@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Verre fumé du HUD posé sur la carte -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/glass" />
+    <stroke android:width="1dp" android:color="@color/glass_stroke" />
+    <corners android:radius="22dp" />
+</shape>

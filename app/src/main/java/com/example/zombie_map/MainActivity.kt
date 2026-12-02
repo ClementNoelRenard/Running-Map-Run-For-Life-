@@ -1,656 +1,1306 @@
 package com.example.zombie_map
 
 import android.Manifest
-import android.content.Context
+import android.animation.Animator
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.preference.PreferenceManager
+import android.os.VibratorManager
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.View
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.RadioButton
+import android.view.WindowManager
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.ColorInt
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.google.android.material.slider.Slider
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polygon
-import org.osmdroid.views.overlay.Polyline
-import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
-import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
+import androidx.core.view.doOnLayout
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
+import com.example.zombie_map.databinding.ActivityMainBinding
+import com.example.zombie_map.databinding.ItemBadgeBinding
+import com.example.zombie_map.databinding.ItemScoreBinding
+import com.example.zombie_map.databinding.SheetRulesBinding
+import com.example.zombie_map.databinding.SheetScoresBinding
+import com.example.zombie_map.export.HealthConnectExporter
+import com.example.zombie_map.export.RunSummary
+import com.example.zombie_map.game.Achievements
+import com.example.zombie_map.game.Badge
+import com.example.zombie_map.game.DailyChallenge
+import com.example.zombie_map.game.Difficulty
+import com.example.zombie_map.game.Format
+import com.example.zombie_map.game.GameEngine
+import com.example.zombie_map.game.GameEvent
+import com.example.zombie_map.game.GameMode
+import com.example.zombie_map.game.GameRecord
+import com.example.zombie_map.game.GameSettings
+import com.example.zombie_map.game.GeoMath
+import com.example.zombie_map.game.Gpx
+import com.example.zombie_map.game.Item
+import com.example.zombie_map.game.LatLon
+import com.example.zombie_map.game.Progression
+import com.example.zombie_map.game.Rank
+import com.example.zombie_map.game.ScoreBoard
+import com.example.zombie_map.game.Tuning
+import com.example.zombie_map.game.ZombieState
+import com.example.zombie_map.map.GameMap
+import com.example.zombie_map.map.MapHttp
+import com.example.zombie_map.map.OfflineMapDownloader
+import com.example.zombie_map.roads.OverpassClient
+import com.example.zombie_map.roads.RoadGraphStore
+import com.example.zombie_map.roads.RoadNetworkLoader
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import org.maplibre.android.MapLibre
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
-enum class ZombieState { WANDERING, CHASING }
-
-class Zombie(val marker: Marker, val spawnLocation: GeoPoint) {
-    var state = ZombieState.WANDERING
-    var wanderTarget: GeoPoint? = null
-    // Chaque zombie a sa propre personnalité de vitesse (0.8x à 1.3x)
-    val speedFactor: Double = 0.8 + Random.nextDouble() * 0.5
-}
-
-class Objective(val marker: Marker, val halo: Polygon)
-
+/**
+ * Écran unique du jeu : menu, carte, HUD, pause et fin de partie.
+ * Les règles sont dans [GameEngine], l'affichage de la carte dans [GameMap] ;
+ * cette classe orchestre l'interface, le GPS et le cycle de vie.
+ */
 class MainActivity : AppCompatActivity(), LocationListener {
 
-    // UI
-    private lateinit var map: MapView
-    private lateinit var locationOverlay: MyLocationNewOverlay
+    private enum class EndReason { VICTORY, DEAD, ABANDONED }
 
-    // HUD
-    private lateinit var gameUIContainer: View
-    private lateinit var topControls: View
-    private lateinit var bottomHud: View
-    private lateinit var pauseOverlay: View
-    private lateinit var btnResume: Button
-
-    private lateinit var txtTimer: TextView
-    private lateinit var txtObjectives: TextView
-    private lateinit var txtSpeed: TextView
-    private lateinit var txtNoise: TextView
-    private lateinit var btnPause: View
-    private lateinit var btnStop: View
-    private lateinit var heart1: ImageView
-    private lateinit var heart2: ImageView
-    private lateinit var heart3: ImageView
-
-    // MENU
-    private lateinit var menuContainer: View
-    private lateinit var menuContent: View
-    private lateinit var btnPlay: Button
-    private lateinit var btnShare: Button
-    private lateinit var lblResult: TextView
-    private lateinit var radioEasy: RadioButton
-    private lateinit var radioNormal: RadioButton
-    private lateinit var radioHard: RadioButton
-    private lateinit var seekRadius: Slider
-    private lateinit var seekObjectives: Slider
-    private lateinit var lblRadius: TextView
-    private lateinit var lblObjectives: TextView
-
-    private lateinit var vibrator: Vibrator
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var gameMap: GameMap
+    private lateinit var offlineMaps: OfflineMapDownloader
     private lateinit var locationManager: LocationManager
+    private lateinit var vibrator: Vibrator
+    private lateinit var scoreRepository: ScoreRepository
+    private lateinit var scoreBoard: ScoreBoard
 
-    // DATA
-    private val zombies = ArrayList<Zombie>()
-    private val objectives = ArrayList<Objective>()
-    private var extractionMarker: Marker? = null
-    private var extractionHalo: Polygon? = null
-    private var playerPathLine: Polyline? = null
+    // Position du joueur (un seul GPS pour le jeu, la vitesse et la carte)
+    private var lastLocation: Location? = null
+    private var lastGpsFixAt = 0L
+    private var playerSpeedKmh = 0.0
 
+    // Partie en cours
+    private var engine: GameEngine? = null
     private var gameRunning = false
     private var isPaused = false
-    private var startTime = 0L
-    private var timeInPause = 0L
-    private var score = 0
-    private var lives = 3
-    private var lastPos: GeoPoint? = null
-    private var currentKmph = 0.0f
+    private var elapsedMs = 0L
+    private var lastTickAt = 0L
+    private var gameStartedAtMs = 0L
+    private var lastRecord: GameRecord? = null
+    private var lastRun: RunSummary? = null
+    private var drawnTrailPoints = 0
+    private var huntedCount = 0
 
-    // PARAMETRES
-    private var GAME_RADIUS = 500.0
-    private var OBJECTIVE_TOTAL = 5
-    private var ZOMBIE_COUNT = 30
-    private var ZOMBIE_SPEED_CHASE = 0.0000020
-    private var ZOMBIE_SPEED_WANDER = 0.0000008
+    // Animations du HUD
+    private var livesBlink: Animator? = null
+    private var noisePulse: Animator? = null
+    private val hideBanner = Runnable { binding.txtBanner.animate().alpha(0f).setDuration(300).withEndAction { binding.txtBanner.isVisible = false } }
 
-    // DETECTIONS (Tu peux ajuster ces valeurs si besoin)
-    private val VISUAL_RADIUS = 0.00020 // ~20m (Aveugle)
-    private val HEARING_RADIUS = 0.00200 // ~200m (Ouïe fine)
-    private val NOISE_THRESHOLD_KMH = 5.0f // Seuil de vitesse
-    private val WANDER_RADIUS = 0.0027
+    // Plan des rues (chargé en arrière-plan au lancement d'une partie)
+    private lateinit var roadLoader: RoadNetworkLoader
+    private val roadExecutor = Executors.newSingleThreadExecutor()
+    private var loadTicket = 0
+    private var prefetchedAround: LatLon? = null
+    private var pendingStart: LatLon? = null
+    private var pendingSettings: GameSettings? = null
+    /** Tirage imposé (défi du jour) ou null (partie au hasard). */
+    private var pendingSeed: Long? = null
 
     private val handler = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+
+    private val permissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (hasFineLocation()) startLocationTracking() else toast(R.string.toast_permission_needed, long = true)
+    }
+
+    private val healthExporter = HealthConnectExporter(this) { message -> toast(message, long = true) }
+
+    /** Choix de l'emplacement du fichier GPX (null = annulé). */
+    private val gpxFileRequest = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gpx+xml")
+    ) { uri -> uri?.let { writeGpx(it) } }
+
+    /**
+     * En jeu, retour = pause (au lieu de quitter et perdre la partie).
+     * Pendant le chargement, retour = annuler. Sur l'écran de fin, retour = menu.
+     */
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            when {
+                binding.loadingOverlay.isVisible -> cancelLoading()
+                binding.resultContainer.isVisible -> backToMenu()
+                gameRunning && !isPaused -> togglePause()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Cycle de vie
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
-        super.onCreate(savedInstanceState)
-        Configuration.getInstance().load(applicationContext, PreferenceManager.getDefaultSharedPreferences(applicationContext))
-        setContentView(R.layout.activity_main)
-
-        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-
-        // BINDINGS
-        map = findViewById(R.id.map)
-        gameUIContainer = findViewById(R.id.gameUIContainer)
-        topControls = findViewById(R.id.topControls)
-        bottomHud = findViewById(R.id.bottomHud)
-
-        pauseOverlay = findViewById(R.id.pauseOverlay)
-        btnResume = findViewById(R.id.btnResume)
-
-        menuContainer = findViewById(R.id.menuContainer)
-        menuContent = findViewById(R.id.menuContent)
-
-        txtTimer = findViewById(R.id.txtTimer)
-        txtObjectives = findViewById(R.id.txtObjectives)
-        txtSpeed = findViewById(R.id.txtSpeed)
-        txtNoise = findViewById(R.id.txtNoise)
-
-        heart1 = findViewById(R.id.heart1)
-        heart2 = findViewById(R.id.heart2)
-        heart3 = findViewById(R.id.heart3)
-
-        btnPause = findViewById(R.id.btnPause)
-        btnStop = findViewById(R.id.btnStop)
-
-        btnPlay = findViewById(R.id.btnPlay)
-        btnShare = findViewById(R.id.btnShare)
-        lblResult = findViewById(R.id.lblResult)
-
-        radioEasy = findViewById(R.id.radioEasy)
-        radioNormal = findViewById(R.id.radioNormal)
-        radioHard = findViewById(R.id.radioHard)
-        seekRadius = findViewById(R.id.seekRadius)
-        seekObjectives = findViewById(R.id.seekObjectives)
-        lblRadius = findViewById(R.id.lblRadius)
-        lblObjectives = findViewById(R.id.lblObjectives)
-
-        vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-
-        // INSETS
-        ViewCompat.setOnApplyWindowInsetsListener(menuContent) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left + 24, bars.top + 24, bars.right + 24, bars.bottom + 24)
-            insets
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(topControls) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(v.paddingLeft, bars.top + v.paddingTop, v.paddingRight, v.paddingBottom)
-            insets
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(bottomHud) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom + v.paddingBottom)
-            insets
-        }
-
-        // MAP SETUP
-        map.setTileSource(TileSourceFactory.MAPNIK)
-        map.setMultiTouchControls(true)
-        map.controller.setZoom(19.0)
-        map.controller.setCenter(GeoPoint(48.8583, 2.2944))
-
-        val inverseMatrix = floatArrayOf(
-            0.6f, 0f, 0f, 0f, 0f,
-            0f, 0.6f, 0f, 0f, 0f,
-            0f, 0f, 0.6f, 0f, 0f,
-            0f, 0f, 0f, 1f, 0f
+        // Barres système toujours claires sur fond sombre (même si le téléphone est en mode clair)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
-        map.overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(ColorMatrix(inverseMatrix)))
+        super.onCreate(savedInstanceState)
 
-        // LISTENERS
-        seekRadius.addOnChangeListener { _, value, _ -> lblRadius.text = "ZONE: ${value.toInt()}m" }
-        seekObjectives.addOnChangeListener { _, value, _ -> lblObjectives.text = "OBJECTIFS: ${value.toInt()}" }
+        // MapLibre doit être initialisé AVANT d'inflater la MapView
+        MapLibre.getInstance(applicationContext)
+        MapHttp.install(userAgent())
 
-        btnPlay.setOnClickListener {
-            readMenuSettings()
-            menuContainer.visibility = View.GONE
-            gameUIContainer.visibility = View.VISIBLE
-            spawnGame()
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        binding.map.onCreate(savedInstanceState)
+
+        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        vibrator = obtainVibrator()
+        scoreRepository = ScoreRepository(this)
+        scoreBoard = scoreRepository.load()
+        roadLoader = RoadNetworkLoader(
+            store = RoadGraphStore(File(filesDir, "roads")),
+            source = OverpassClient(userAgent = userAgent()),
+        )
+        offlineMaps = OfflineMapDownloader(this, GameMap.STYLE_URL)
+        gameMap = GameMap(
+            context = this,
+            mapView = binding.map,
+            hasLocationPermission = ::hasFineLocation,
+            onFollowChanged = { following -> binding.btnRecenter.isVisible = gameRunning && !following },
+        )
+
+        setupInsets()
+        setupMenu()
+        setupHud()
+        setupResultScreen()
+        onBackPressedDispatcher.addCallback(this, backCallback)
+
+        if (prefs.getBoolean(PREF_VIEW_3D, false)) setView3D(true)
+        if (hasFineLocation()) startLocationTracking() else requestLocationPermission()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        binding.map.onStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        binding.map.onResume()
+        if (hasFineLocation()) requestLocationUpdates()
+        if (!gameRunning) onMenuSettingsChanged() // le défi du jour a pu changer (minuit)
+    }
+
+    override fun onPause() {
+        // Sans GPS en arrière-plan, la partie est mise en pause pour que les zombies
+        // n'avancent pas vers une position figée.
+        if (gameRunning && !isPaused) togglePause()
+        locationManager.removeUpdates(this)
+        binding.map.onPause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        binding.map.onStop()
+        super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        binding.map.onSaveInstanceState(outState)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() {
+        @Suppress("DEPRECATION")
+        super.onLowMemory()
+        binding.map.onLowMemory()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        roadExecutor.shutdownNow()
+        livesBlink?.cancel()
+        noisePulse?.cancel()
+        locationManager.removeUpdates(this)
+        binding.map.onDestroy()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ Mise en place
+
+    private fun userAgent() = "RunningMap/${BuildConfig.VERSION_NAME} (Android; ${BuildConfig.APPLICATION_ID})"
+
+    private fun setupInsets() {
+        binding.menuContent.padForSystemBars(top = true, bottom = true, sides = true)
+        binding.topControls.padForSystemBars(top = true, sides = true)
+        binding.bottomHud.padForSystemBars(bottom = true, sides = true)
+        binding.resultButtons.padForSystemBars(bottom = true, sides = true)
+        binding.pauseOverlay.padForSystemBars(top = true, bottom = true)
+        binding.loadingOverlay.padForSystemBars(top = true, bottom = true)
+    }
+
+    /** Ajoute la taille des barres système au padding défini dans le XML (sans l'accumuler). */
+    private fun View.padForSystemBars(top: Boolean = false, bottom: Boolean = false, sides: Boolean = false) {
+        val initialLeft = paddingLeft
+        val initialTop = paddingTop
+        val initialRight = paddingRight
+        val initialBottom = paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.updatePadding(
+                left = initialLeft + if (sides) bars.left else 0,
+                top = initialTop + if (top) bars.top else 0,
+                right = initialRight + if (sides) bars.right else 0,
+                bottom = initialBottom + if (bottom) bars.bottom else 0,
+            )
+            insets
+        }
+    }
+
+    private fun setupMenu() {
+        // Les derniers réglages choisis sont retrouvés au lancement
+        binding.toggleMode.check(
+            when (prefs.getString(PREF_MODE, null)) {
+                GameMode.SURVIVAL.name -> R.id.btnModeSurvival
+                GameMode.DAILY.name -> R.id.btnModeDaily
+                else -> R.id.btnModeClassic
+            }
+        )
+        binding.toggleDifficulty.check(
+            when (prefs.getString(PREF_DIFFICULTY, null)) {
+                Difficulty.NORMAL.name -> R.id.btnNormal
+                Difficulty.HARD.name -> R.id.btnHard
+                else -> R.id.btnEasy
+            }
+        )
+        binding.seekRadius.restoreValue(prefs.getFloat(PREF_RADIUS, binding.seekRadius.value))
+        binding.seekObjectives.restoreValue(prefs.getFloat(PREF_BAGS, binding.seekObjectives.value))
+
+        binding.toggleMode.addOnButtonCheckedListener { _, _, isChecked -> if (isChecked) onMenuSettingsChanged() }
+        binding.toggleDifficulty.addOnButtonCheckedListener { _, _, isChecked -> if (isChecked) onMenuSettingsChanged() }
+        binding.seekRadius.addOnChangeListener { _, _, _ -> onMenuSettingsChanged() }
+        binding.seekObjectives.addOnChangeListener { _, _, _ -> onMenuSettingsChanged() }
+        onMenuSettingsChanged()
+
+        binding.btnPlay.setOnClickListener { startGame() }
+        binding.btnScores.setOnClickListener { showScoresSheet() }
+        binding.btnRules.setOnClickListener { showRulesSheet() }
+        binding.btnSkipLoading.setOnClickListener { skipLoading() }
+    }
+
+    /** Valeur enregistrée, recalée sur les crans du curseur (sinon le Slider plante). */
+    private fun com.google.android.material.slider.Slider.restoreValue(saved: Float) {
+        val steps = ((saved - valueFrom) / stepSize).roundToInt()
+        value = (valueFrom + steps * stepSize).coerceIn(valueFrom, valueTo)
+    }
+
+    private fun selectedMode() = when (binding.toggleMode.checkedButtonId) {
+        R.id.btnModeSurvival -> GameMode.SURVIVAL
+        R.id.btnModeDaily -> GameMode.DAILY
+        else -> GameMode.CLASSIC
+    }
+
+    private fun onMenuSettingsChanged() {
+        val mode = selectedMode()
+        binding.lblModeHint.setText(
+            when (mode) {
+                GameMode.CLASSIC -> R.string.mode_classic_hint
+                GameMode.SURVIVAL -> R.string.mode_survival_hint
+                GameMode.DAILY -> R.string.mode_daily_hint
+            }
+        )
+        binding.dailySection.isVisible = mode == GameMode.DAILY
+        binding.difficultySection.isVisible = mode != GameMode.DAILY
+        binding.zoneSection.isVisible = mode != GameMode.DAILY
+        binding.bagsSection.isVisible = mode == GameMode.CLASSIC
+        if (mode == GameMode.DAILY) showDailyChallenge()
+
+        val settings = readMenuSettings()
+        binding.lblRadius.text = formatRadius(settings.gameRadiusMeters.toInt())
+        binding.lblObjectives.text = formatInt(settings.objectiveCount)
+        binding.lblDifficultyHint.setText(
+            when (settings.difficulty) {
+                Difficulty.EASY -> R.string.difficulty_easy_hint
+                Difficulty.NORMAL -> R.string.difficulty_normal_hint
+                Difficulty.HARD -> R.string.difficulty_hard_hint
+            }
+        )
+        updateMenuRecord()
+        updateRank()
+        prefs.edit {
+            putString(PREF_MODE, mode.name)
+            putString(PREF_DIFFICULTY, selectedDifficulty().name)
+            putFloat(PREF_RADIUS, binding.seekRadius.value)
+            putFloat(PREF_BAGS, binding.seekObjectives.value)
+        }
+    }
+
+    private fun showDailyChallenge() {
+        val today = LocalDate.now()
+        val challenge = DailyChallenge.forDate(today).settings
+        binding.lblDailyTitle.text = getString(R.string.daily_title, today.format(DateTimeFormatter.ofPattern("dd/MM")))
+        binding.lblDailyDetails.text = getString(
+            R.string.daily_details,
+            difficultyLabel(challenge.difficulty), formatRadius(challenge.gameRadiusMeters.toInt()), challenge.objectiveCount,
+        )
+        val streak = scoreBoard.dailyStreak(today)
+        binding.lblDailyStreak.text = if (streak > 0) resources.getQuantityString(R.plurals.daily_streak, streak, streak)
+        else getString(R.string.daily_no_streak)
+    }
+
+    private fun selectedDifficulty() = when (binding.toggleDifficulty.checkedButtonId) {
+        R.id.btnNormal -> Difficulty.NORMAL
+        R.id.btnHard -> Difficulty.HARD
+        else -> Difficulty.EASY
+    }
+
+    private fun readMenuSettings(): GameSettings = when (val mode = selectedMode()) {
+        GameMode.DAILY -> DailyChallenge.forDate(LocalDate.now()).settings
+        else -> GameSettings(
+            difficulty = selectedDifficulty(),
+            gameRadiusMeters = binding.seekRadius.value.toDouble(),
+            objectiveCount = binding.seekObjectives.value.toInt(),
+            mode = mode,
+        )
+    }
+
+    private fun setupHud() {
+        binding.btnPause.setOnClickListener { togglePause() }
+        binding.btnResume.setOnClickListener { togglePause() }
+        binding.btnAbandon.setOnClickListener { endGame(EndReason.ABANDONED) }
+        binding.btnRecenter.setOnClickListener { gameMap.follow() }
+        binding.btnView3d.setOnClickListener { setView3D(!gameMap.is3D) }
+        binding.btnLure.setOnClickListener { useItem(Item.LURE) }
+        binding.btnAdrenaline.setOnClickListener { useItem(Item.ADRENALINE) }
+        binding.txtHunted.setStartIcon(R.drawable.ic_skull, color(R.color.ink))
+        binding.resultRecord.setStartIcon(R.drawable.ic_trophy, color(R.color.loot))
+        binding.resultBadges.setStartIcon(R.drawable.ic_trophy, color(R.color.toxic))
+    }
+
+    private fun setupResultScreen() {
+        binding.btnShare.setOnClickListener { shareGameResult() }
+        binding.btnBackToMenu.setOnClickListener { backToMenu() }
+        binding.btnExportGpx.setOnClickListener { exportGpx() }
+        binding.btnExportHealth.setOnClickListener { lastRun?.let { healthExporter.export(it) } }
+    }
+
+    private fun setView3D(enabled: Boolean) {
+        gameMap.set3D(enabled)
+        // Le bouton propose l'autre vue
+        binding.btnView3d.setText(if (enabled) R.string.hud_2d else R.string.hud_3d)
+        prefs.edit { putBoolean(PREF_VIEW_3D, enabled) }
+    }
+
+    // ------------------------------------------------------------------ GPS
+
+    private fun hasFineLocation() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun requestLocationPermission() {
+        // Depuis Android 12, la position précise se demande avec la position approximative
+        permissionRequest.launch(
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        )
+    }
+
+    private fun startLocationTracking() {
+        gameMap.enableLocation()
+        seedLastKnownLocation()
+        requestLocationUpdates()
+    }
+
+    /**
+     * GPS (précis, avec la vitesse) + réseau (premier point rapide en intérieur).
+     * Distance minimale 0 : même immobile, le joueur reçoit une position (et une vitesse nulle)
+     * chaque seconde, sinon la vitesse resterait bloquée sur « bruyant » à l'arrêt.
+     */
+    @SuppressLint("MissingPermission") // vérifiée par hasFineLocation()
+    private fun requestLocationUpdates() {
+        if (!hasFineLocation()) return
+        for ((provider, intervalMs) in listOf(LocationManager.GPS_PROVIDER to 1_000L, LocationManager.NETWORK_PROVIDER to 5_000L)) {
+            try {
+                locationManager.requestLocationUpdates(provider, intervalMs, 0f, this)
+            } catch (e: IllegalArgumentException) {
+                // Fournisseur absent sur cet appareil
+            }
+        }
+    }
+
+    /** Affiche tout de suite la dernière position connue si elle est récente. */
+    @SuppressLint("MissingPermission")
+    private fun seedLastKnownLocation() {
+        if (!hasFineLocation()) return
+        val candidates = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).mapNotNull {
+            runCatching { locationManager.getLastKnownLocation(it) }.getOrNull()
+        }
+        candidates.filter { ageMs(it) < FRESH_LOCATION_MS }.minByOrNull { ageMs(it) }?.let { onLocationChanged(it) }
+    }
+
+    override fun onLocationChanged(location: Location) {
+        val now = SystemClock.elapsedRealtime()
+        if (location.provider == LocationManager.GPS_PROVIDER) {
+            lastGpsFixAt = now
+            playerSpeedKmh = if (location.hasSpeed()) location.speed * 3.6 else 0.0
+        } else if (now - lastGpsFixAt < GPS_PRIORITY_MS) {
+            return // le GPS répond : on ignore les positions réseau, moins précises
+        }
+        lastLocation = location
+        gameMap.onLocation(location)
+        if (gameRunning) updateSpeedHud() else freshPlayerPosition()?.let { prefetchRoads(it) }
+    }
+
+    /**
+     * Télécharge le plan des rues dès que la position est connue dans le menu (une fois par zone,
+     * ensuite en cache) : au moment de jouer, il est en général déjà prêt.
+     */
+    private fun prefetchRoads(position: LatLon) {
+        if (binding.loadingOverlay.isVisible) return
+        val last = prefetchedAround
+        if (last != null && GeoMath.distanceMeters(last, position) < PREFETCH_MOVE_M) return
+        prefetchedAround = position
+        val radius = readMenuSettings().gameRadiusMeters
+        roadExecutor.execute { roadLoader.load(position, radius) } // résultat mis en cache
+    }
+
+    // Méthodes abstraites sur Android 8 à 10 (API < 30) : les supprimer ferait planter l'app.
+    @Deprecated("Deprecated in Java")
+    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+    override fun onProviderEnabled(provider: String) {}
+    override fun onProviderDisabled(provider: String) {}
+
+    private fun ageMs(location: Location) = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000
+
+    /** Dernière position connue du joueur (en jeu : même ancienne, la partie ne doit jamais se figer). */
+    private fun playerPosition(): LatLon? = lastLocation?.let { LatLon(it.latitude, it.longitude) }
+
+    /** Position récente, exigée pour démarrer une partie au bon endroit. */
+    private fun freshPlayerPosition(): LatLon? =
+        lastLocation?.takeIf { ageMs(it) < FRESH_LOCATION_MS }?.let { LatLon(it.latitude, it.longitude) }
+
+    // ------------------------------------------------------------------ Partie
+
+    private fun startGame() {
+        if (!hasFineLocation()) {
+            requestLocationPermission()
+            return
+        }
+        val start = freshPlayerPosition()
+        if (start == null) {
+            val gpsOn = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            toast(if (gpsOn) R.string.toast_waiting_gps else R.string.toast_gps_disabled)
+            return
         }
 
-        btnShare.setOnClickListener { shareGameResult() }
-        btnPause.setOnClickListener { togglePause() }
-        btnResume.setOnClickListener { togglePause() }
-        btnStop.setOnClickListener { gameOver(false) }
+        val settings = readMenuSettings()
+        pendingStart = start
+        pendingSettings = settings
+        pendingSeed = if (settings.mode == GameMode.DAILY) DailyChallenge.forDate(LocalDate.now()).seed else null
 
-        checkPermissionsAndStartGps()
+        // Carte de la zone pour le hors-ligne (en tâche de fond, sans bloquer)
+        gameMap.retryOnlineStyleIfNeeded()
+        offlineMaps.ensureArea(start, (settings.gameRadiusMeters + OFFLINE_MAP_MARGIN_M).coerceIn(OFFLINE_MAP_MIN_RADIUS_M, OFFLINE_MAP_MAX_RADIUS_M))
+
+        // Plan des rues : depuis le cache (hors ligne) ou téléchargé, en arrière-plan
+        binding.loadingOverlay.isVisible = true
+        backCallback.isEnabled = true
+        val ticket = ++loadTicket
+        roadExecutor.execute {
+            val result = roadLoader.load(start, settings.gameRadiusMeters)
+            runOnUiThread {
+                // Ignoré si le joueur a passé/annulé entre-temps (le plan reste quand même en cache)
+                if (ticket == loadTicket && !isDestroyed) launchGame(start, settings, result)
+            }
+        }
+    }
+
+    private fun skipLoading() {
+        val start = pendingStart ?: return
+        val settings = pendingSettings ?: return
+        loadTicket++
+        launchGame(start, settings, roads = null)
+    }
+
+    private fun cancelLoading() {
+        loadTicket++
+        binding.loadingOverlay.isVisible = false
+        backCallback.isEnabled = false
+    }
+
+    private fun launchGame(start: LatLon, settings: GameSettings, roads: RoadNetworkLoader.Result?) {
+        binding.loadingOverlay.isVisible = false
+        val ready = roads as? RoadNetworkLoader.Result.Ready
+        val random = pendingSeed?.let { Random(it) } ?: Random.Default
+        val game = GameEngine.create(settings, start, random, ready?.graph)
+        engine = game
+        drawnTrailPoints = 0
+        gameMap.startGame(game.remainingObjectives.map { it.position }, game.extraction)
+
+        elapsedMs = 0L
+        lastTickAt = SystemClock.elapsedRealtime()
+        gameStartedAtMs = System.currentTimeMillis()
+        isPaused = false
+        gameRunning = true
+        huntedCount = 0
+        binding.txtHunted.isVisible = false
+        binding.txtEffects.isVisible = false
+        updateHud()
+        updateSpeedHud()
+        binding.txtTimer.text = Format.duration(0L)
+
+        binding.btnRecenter.isVisible = false
+        binding.menuContainer.isVisible = false
+        binding.resultContainer.isVisible = false
+        binding.pauseOverlay.isVisible = false
+        binding.gameUIContainer.isVisible = true
+        backCallback.isEnabled = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // le GPS doit rester actif
+
+        handler.removeCallbacks(gameLoop)
+        handler.post(gameLoop)
+        // Plan chargé pendant que le joueur était sur une autre appli : on démarre en pause
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) togglePause()
+
+        val mode = when {
+            ready == null -> R.string.mode_straight
+            ready.fromCache -> R.string.mode_roads_offline
+            else -> R.string.mode_roads
+        }
+        val headline = if (settings.mode == GameMode.SURVIVAL) getString(R.string.banner_survival_start)
+        else getString(R.string.toast_game_start, settings.objectiveCount)
+        showBanner(headline, R.color.loot, subtitle = getString(mode))
+    }
+
+    private val gameLoop = object : Runnable {
+        override fun run() {
+            if (!gameRunning || isPaused) return
+
+            val now = SystemClock.elapsedRealtime()
+            val dtMs = now - lastTickAt
+            lastTickAt = now
+            elapsedMs += dtMs
+            binding.txtTimer.text = Format.duration(elapsedMs)
+
+            val game = engine
+            val player = playerPosition()
+            if (game != null && player != null) { // sans aucune position on attend, sans arrêter la boucle
+                // dt plafonné : après un ralentissement, les zombies ne se « téléportent » pas
+                val events = game.tick(player, playerSpeedKmh, minOf(dtMs, MAX_TICK_MS) / 1000.0, System.currentTimeMillis())
+                if (game.track.points.size != drawnTrailPoints) {
+                    drawnTrailPoints = game.track.points.size
+                    gameMap.updateTrail(game.track.points)
+                }
+                gameMap.updateZombies(game.zombies)
+                updateHunted(game.zombies.count { it.state == ZombieState.CHASING })
+                updateEffectsHud(game)
+                events.forEach { onGameEvent(game, it) }
+            }
+
+            if (gameRunning && !isPaused) handler.postDelayed(this, TICK_MS)
+        }
+    }
+
+    private fun onGameEvent(game: GameEngine, event: GameEvent) {
+        when (event) {
+            is GameEvent.ObjectiveCollected -> {
+                gameMap.setObjectives(game.remainingObjectives.map { it.position })
+                vibrate(100)
+                updateHud()
+            }
+            is GameEvent.ItemFound -> {
+                showBanner(getString(itemFoundText(event.item)), R.color.toxic)
+                vibrate(150)
+                updateHud()
+            }
+            GameEvent.ExtractionUnlocked -> {
+                game.extraction?.let { gameMap.setExtraction(it, open = true) }
+                vibrate(1000)
+                showBanner(getString(R.string.toast_extraction_open), R.color.toxic)
+            }
+            is GameEvent.PlayerHit -> {
+                updateHud()
+                blinkLives()
+                vibrate(500)
+                showBanner(getString(R.string.toast_hit, event.livesLeft), R.color.blood)
+            }
+            is GameEvent.Scream -> {
+                vibrate(700)
+                showBanner(getString(R.string.banner_scream), R.color.zombie_screamer)
+            }
+            GameEvent.LureExpired -> {
+                gameMap.setLure(null)
+                showBanner(getString(R.string.banner_lure_over), R.color.ink_muted)
+                updateHud()
+            }
+            GameEvent.AdrenalineExpired -> {
+                showBanner(getString(R.string.banner_adrenaline_over), R.color.ink_muted)
+                updateHud()
+                updateSpeedHud()
+            }
+            is GameEvent.WaveIncoming -> {
+                vibrate(300)
+                showBanner(getString(R.string.banner_wave, event.wave, event.count), R.color.blood)
+            }
+            is GameEvent.SupplyDropped -> {
+                gameMap.setObjectives(game.remainingObjectives.map { it.position })
+                showBanner(getString(R.string.banner_supply), R.color.loot)
+            }
+            GameEvent.Victory -> endGame(EndReason.VICTORY)
+            GameEvent.Defeat -> endGame(EndReason.DEAD)
+        }
+    }
+
+    /** Utilise un objet de l'inventaire là où se trouve le joueur. */
+    private fun useItem(item: Item) {
+        val game = engine ?: return
+        val player = playerPosition() ?: return
+        if (!game.useItem(item, player)) return
+        vibrate(80)
+        when (item) {
+            Item.LURE -> {
+                gameMap.setLure(game.lure?.position)
+                showBanner(getString(R.string.banner_lure_placed), R.color.toxic)
+            }
+            Item.ADRENALINE -> showBanner(getString(R.string.banner_adrenaline), R.color.toxic)
+            Item.EXTRA_LIFE -> Unit
+        }
+        updateHud()
+        updateSpeedHud()
+        updateEffectsHud(game)
     }
 
     private fun togglePause() {
         if (!gameRunning) return
         isPaused = !isPaused
-
+        binding.pauseOverlay.isVisible = isPaused
+        handler.removeCallbacks(gameLoop) // jamais deux boucles en parallèle
         if (isPaused) {
-            pauseOverlay.visibility = View.VISIBLE
-            timeInPause = System.currentTimeMillis()
+            setNoiseVignette(false)
         } else {
-            pauseOverlay.visibility = View.GONE
-            startTime += (System.currentTimeMillis() - timeInPause)
+            lastTickAt = SystemClock.elapsedRealtime() // la durée de la pause ne compte pas
+            updateSpeedHud()
             handler.post(gameLoop)
         }
     }
 
-    private fun readMenuSettings() {
-        // NOMBRE FIXE
-        ZOMBIE_COUNT = 20000
+    private fun endGame(reason: EndReason) {
+        val game = engine ?: return
+        gameRunning = false
+        isPaused = false
+        handler.removeCallbacks(gameLoop)
+        livesBlink?.cancel()
+        setNoiseVignette(false)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // DIFFICULTE = VITESSE
-        if (radioEasy.isChecked) {
-            ZOMBIE_SPEED_CHASE = 0.0000010
-        } else if (radioNormal.isChecked) {
-            ZOMBIE_SPEED_CHASE = 0.0000025
-        } else {
-            ZOMBIE_SPEED_CHASE = 0.0000055
-        }
+        val record = GameRecord(
+            timestampMs = System.currentTimeMillis(),
+            victory = reason == EndReason.VICTORY,
+            durationMs = elapsedMs,
+            distanceMeters = game.track.distanceMeters,
+            bags = game.score,
+            totalBags = game.objectiveTotal,
+            difficulty = game.settings.difficulty,
+            radiusMeters = game.settings.gameRadiusMeters.toInt(),
+            mode = game.settings.mode,
+            hits = game.hits,
+        )
+        val badgesBefore = scoreRepository.loadBadges() + Achievements.unlocked(scoreBoard)
+        val isNewRecord = scoreBoard.add(record)
+        scoreRepository.save(scoreBoard)
+        val badgesAfter = badgesBefore + Achievements.unlocked(scoreBoard)
+        scoreRepository.saveBadges(badgesAfter)
+        lastRecord = record
+        lastRun = RunSummary(
+            title = getString(R.string.health_session_title, modeLabel(record)),
+            startMs = gameStartedAtMs,
+            endMs = record.timestampMs,
+            distanceMeters = record.distanceMeters,
+            points = game.track.points.toList(),
+            timesMs = game.track.times.toList(),
+        )
 
-        GAME_RADIUS = seekRadius.value.toDouble()
-        OBJECTIVE_TOTAL = seekObjectives.value.toInt()
+        showResult(game, reason, record, isNewRecord, badgesAfter - badgesBefore)
     }
 
-    private fun spawnGame() {
-        if (!::locationOverlay.isInitialized || locationOverlay.myLocation == null) {
-            Toast.makeText(this, "Attends le GPS...", Toast.LENGTH_SHORT).show()
-            menuContainer.visibility = View.VISIBLE
-            gameUIContainer.visibility = View.GONE
+    // ------------------------------------------------------------------ Fin de partie
+
+    private fun showResult(game: GameEngine, reason: EndReason, record: GameRecord, isNewRecord: Boolean, newBadges: Set<Badge>) {
+        val (title, titleColor) = when (reason) {
+            EndReason.VICTORY -> R.string.result_victory to R.color.toxic
+            EndReason.DEAD -> R.string.result_defeat to R.color.blood
+            EndReason.ABANDONED -> R.string.result_abandon to R.color.ink_muted
+        }
+        binding.resultTitle.setText(title)
+        binding.resultTitle.setTextColor(color(titleColor))
+        binding.resultRecord.isVisible = isNewRecord
+        binding.resultBadges.isVisible = newBadges.isNotEmpty()
+        binding.resultBadges.text = getString(
+            R.string.badge_unlocked,
+            newBadges.joinToString(", ") { getString(badgeInfo(it).name) }.uppercase(Locale.getDefault()),
+        )
+        binding.resultTime.text = Format.duration(record.durationMs)
+        binding.resultDistance.text = Format.distance(record.distanceMeters)
+        binding.resultBags.text = if (record.mode == GameMode.SURVIVAL) formatInt(record.bags)
+        else getString(R.string.result_bags, record.bags, record.totalBags)
+        binding.resultSettings.text = when (record.mode) {
+            GameMode.CLASSIC -> getString(R.string.result_settings, difficultyLabel(record.difficulty), record.radiusMeters)
+            GameMode.SURVIVAL -> getString(R.string.result_settings_survival, difficultyLabel(record.difficulty))
+            GameMode.DAILY -> getString(R.string.result_settings_daily, difficultyLabel(record.difficulty))
+        }
+
+        binding.gameUIContainer.isVisible = false
+        binding.btnRecenter.isVisible = false
+        binding.pauseOverlay.isVisible = false
+        binding.resultContainer.isVisible = true
+        backCallback.isEnabled = true
+        gameMap.setLure(null)
+
+        // Carte : vue du dessus cadrée sur le parcours, au-dessus de la carte de résultat
+        val track = game.track.points.toList()
+        binding.resultContainer.doOnLayout {
+            gameMap.showResult(track, binding.resultCard.height + binding.resultButtons.height)
+        }
+    }
+
+    private fun backToMenu() {
+        binding.resultContainer.isVisible = false
+        binding.menuContainer.isVisible = true
+        backCallback.isEnabled = false
+        gameMap.backToIdle()
+        onMenuSettingsChanged()
+    }
+
+    // ------------------------------------------------------------------ HUD
+
+    private fun updateHud() {
+        val game = engine ?: return
+        binding.txtObjectives.text = if (game.settings.mode == GameMode.SURVIVAL) formatInt(game.score)
+        else getString(R.string.hud_objectives, game.score, game.objectiveTotal)
+        listOf(binding.heart1, binding.heart2, binding.heart3).forEachIndexed { index, heart ->
+            heart.alpha = if (game.lives > index) 1f else 0.18f // cœur perdu : en filigrane
+        }
+        val lures = game.itemCount(Item.LURE)
+        binding.btnLure.isVisible = lures > 0
+        binding.btnLure.text = getString(R.string.item_count, lures)
+        binding.btnLure.isEnabled = game.lure == null
+        val shots = game.itemCount(Item.ADRENALINE)
+        binding.btnAdrenaline.isVisible = shots > 0
+        binding.btnAdrenaline.text = getString(R.string.item_count, shots)
+        binding.btnAdrenaline.isEnabled = !game.isSilenced
+    }
+
+    /** Pastille des effets en cours, avec le temps restant. */
+    private fun updateEffectsHud(game: GameEngine) {
+        val parts = buildList {
+            game.lure?.let { add(getString(R.string.effect_lure, ceil(it.remainingSeconds).toInt())) }
+            if (game.isSilenced) add(getString(R.string.effect_adrenaline, ceil(game.adrenalineSeconds).toInt()))
+        }
+        binding.txtEffects.isVisible = parts.isNotEmpty()
+        if (parts.isNotEmpty()) binding.txtEffects.text = parts.joinToString(" · ")
+    }
+
+    /** Vitesse, état « silencieux / bruyant » et bords rouges quand le joueur fait du bruit. */
+    private fun updateSpeedHud() {
+        val silenced = engine?.isSilenced == true && gameRunning
+        val loud = playerSpeedKmh > Tuning.NOISE_THRESHOLD_KMH && !silenced
+        val accent = color(if (loud) R.color.blood else R.color.toxic)
+        binding.txtSpeed.text = getString(R.string.hud_speed, playerSpeedKmh)
+        binding.txtSpeed.setTextColor(if (loud) accent else color(R.color.ink))
+        binding.txtNoise.apply {
+            setText(
+                when {
+                    silenced -> R.string.hud_silenced
+                    loud -> R.string.hud_loud
+                    else -> R.string.hud_silent
+                }
+            )
+            setTextColor(accent)
+            backgroundTintList = ColorStateList.valueOf(color(if (loud) R.color.blood_soft else R.color.toxic_soft))
+            setStartIcon(
+                when {
+                    silenced -> R.drawable.ic_syringe
+                    loud -> R.drawable.ic_volume_up
+                    else -> R.drawable.ic_volume_off
+                },
+                accent,
+            )
+        }
+        setNoiseVignette(loud && gameRunning && !isPaused)
+    }
+
+    private fun setNoiseVignette(on: Boolean) {
+        val vignette = binding.noiseVignette
+        if (on) {
+            if (noisePulse?.isRunning == true) return
+            noisePulse = ObjectAnimator.ofFloat(vignette, View.ALPHA, 0.25f, 0.6f).apply {
+                duration = NOISE_PULSE_MS
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                start()
+            }
+        } else {
+            noisePulse?.cancel()
+            noisePulse = null
+            vignette.animate().alpha(0f).setDuration(250).start()
+        }
+    }
+
+    /** Pastille « X zombies te traquent » ; petite vibration quand la horde te repère. */
+    private fun updateHunted(count: Int) {
+        if (count > 0 && huntedCount == 0) vibrate(60)
+        huntedCount = count
+        binding.txtHunted.isVisible = count > 0
+        if (count > 0) binding.txtHunted.text = resources.getQuantityString(R.plurals.hud_hunted, count, count)
+    }
+
+    /** Annonce au centre du HUD (avec une ligne d'explication facultative), qui disparaît d'elle-même. */
+    private fun showBanner(text: String, @ColorRes accent: Int, subtitle: String? = null) {
+        val banner = binding.txtBanner
+        handler.removeCallbacks(hideBanner)
+        banner.animate().cancel()
+        banner.text = SpannableStringBuilder(text).apply {
+            if (subtitle != null) {
+                append("\n")
+                val from = length
+                append(subtitle)
+                setSpan(RelativeSizeSpan(0.6f), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(color(R.color.ink_muted)), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        banner.setTextColor(color(accent))
+        banner.alpha = 0f
+        banner.isVisible = true
+        banner.animate().alpha(1f).setDuration(200).start()
+        handler.postDelayed(hideBanner, BANNER_MS)
+    }
+
+    /** Les cœurs clignotent pendant l'invulnérabilité qui suit une morsure. */
+    private fun blinkLives() {
+        livesBlink?.cancel()
+        val lives = binding.livesContainer
+        livesBlink = ObjectAnimator.ofFloat(lives, View.ALPHA, 1f, 0.15f).apply {
+            duration = BLINK_MS
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = (Tuning.INVULNERABILITY_S * 1000 / BLINK_MS).toInt() - 1
+            doOnEnd { lives.alpha = 1f }
+            start()
+        }
+    }
+
+    // ------------------------------------------------------------------ Scores, rang et badges
+
+    private fun updateMenuRecord() {
+        val settings = readMenuSettings()
+        binding.lblMenuRecord.text = when (settings.mode) {
+            GameMode.CLASSIC -> {
+                val best = scoreBoard.best(settings.difficulty, settings.gameRadiusMeters.toInt(), settings.objectiveCount)
+                if (best == null) getString(R.string.menu_no_record)
+                else getString(R.string.menu_record, Format.duration(best.durationMs), Format.distance(best.distanceMeters))
+            }
+            GameMode.SURVIVAL -> {
+                val best = scoreBoard.survivalBest(settings.difficulty)
+                if (best == null) getString(R.string.menu_survival_no_record)
+                else getString(R.string.menu_survival_record, Format.duration(best.durationMs), Format.distance(best.distanceMeters))
+            }
+            GameMode.DAILY -> {
+                val best = scoreBoard.dailyBest(LocalDate.now())
+                if (best == null) getString(R.string.menu_daily_no_record)
+                else getString(R.string.menu_daily_record, Format.duration(best.durationMs), Format.distance(best.distanceMeters))
+            }
+        }
+    }
+
+    private fun updateRank() {
+        val totalKm = scoreBoard.totalDistanceMeters / 1000
+        binding.lblRank.text = getString(
+            R.string.rank_line, getString(rankName(Progression.status(totalKm).rank)), Format.distance(scoreBoard.totalDistanceMeters),
+        )
+    }
+
+    private fun showScoresSheet() {
+        val sheet = SheetScoresBinding.inflate(layoutInflater)
+        val board = scoreBoard
+
+        // Rang
+        val status = Progression.status(board.totalDistanceMeters / 1000)
+        sheet.rankName.setText(rankName(status.rank))
+        sheet.rankProgress.progress = (status.progress * 1000).roundToInt()
+        sheet.rankNext.text = status.next?.let {
+            getString(R.string.rank_next, Format.distance(status.kmToNext * 1000), getString(rankName(it)))
+        } ?: getString(R.string.rank_top)
+
+        sheet.statGames.text = formatInt(board.gamesPlayed)
+        sheet.statWins.text = formatInt(board.victories)
+        sheet.statDistance.text = Format.distance(board.totalDistanceMeters)
+
+        // Badges (3 par ligne)
+        val unlocked = scoreRepository.loadBadges() + Achievements.unlocked(board)
+        sheet.badgesCount.text = getString(R.string.badges_count, unlocked.size, Badge.entries.size)
+        Badge.entries.chunked(BADGES_PER_ROW).forEachIndexed { rowIndex, rowBadges ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                if (rowIndex > 0) setPadding(0, dp(8), 0, 0)
+            }
+            rowBadges.forEachIndexed { i, badge ->
+                val tile = ItemBadgeBinding.inflate(layoutInflater, row, false)
+                val info = badgeInfo(badge)
+                val owned = badge in unlocked
+                tile.icon.setImageResource(info.icon)
+                tile.icon.imageTintList = ColorStateList.valueOf(color(if (owned) info.tint else R.color.ink_faint))
+                tile.name.setText(info.name)
+                tile.body.setText(info.body)
+                tile.root.alpha = if (owned) 1f else 0.45f
+                (tile.root.layoutParams as LinearLayout.LayoutParams).marginStart = if (i > 0) dp(8) else 0
+                row.addView(tile.root)
+            }
+            sheet.badgesGrid.addView(row)
+        }
+
+        // Records classiques
+        val bests = board.bests()
+        if (bests.isEmpty()) {
+            addScoreRow(sheet.recordsList, R.drawable.ic_trophy, R.color.ink_faint, getString(R.string.scores_no_record))
+        }
+        for (r in bests) {
+            addScoreRow(
+                sheet.recordsList, R.drawable.ic_trophy, R.color.loot,
+                title = getString(R.string.scores_record_title, difficultyLabel(r.difficulty), r.radiusMeters),
+                subtitle = getString(R.string.scores_record_subtitle, r.totalBags, Format.distance(r.distanceMeters)),
+                value = Format.duration(r.durationMs),
+            )
+        }
+
+        // Survie
+        val survival = board.survivalBests()
+        sheet.survivalCaption.isVisible = survival.isNotEmpty()
+        for (r in survival) {
+            addScoreRow(
+                sheet.survivalList, R.drawable.ic_skull, R.color.blood,
+                title = getString(R.string.scores_survival_title, difficultyLabel(r.difficulty)),
+                subtitle = getString(R.string.scores_survival_subtitle, Format.distance(r.distanceMeters)),
+                value = Format.duration(r.durationMs),
+            )
+        }
+
+        // Défi du jour
+        val today = LocalDate.now()
+        val dailyBest = board.dailyBest(today)
+        val streak = board.dailyStreak(today)
+        addScoreRow(
+            sheet.dailyList, R.drawable.ic_calendar, R.color.loot,
+            title = dailyBest?.let { getString(R.string.menu_daily_record, Format.duration(it.durationMs), Format.distance(it.distanceMeters)) }
+                ?: getString(R.string.menu_daily_no_record),
+            subtitle = if (streak > 0) resources.getQuantityString(R.plurals.daily_streak, streak, streak) else getString(R.string.daily_no_streak),
+        )
+
+        // Dernières parties
+        val recent = board.recent(RECENT_GAMES_SHOWN)
+        if (recent.isEmpty()) {
+            addScoreRow(sheet.recentList, R.drawable.ic_run, R.color.ink_faint, getString(R.string.scores_empty))
+        }
+        val dateFormat = SimpleDateFormat("dd/MM · HH:mm", Locale.getDefault())
+        for (r in recent) {
+            addScoreRow(
+                sheet.recentList,
+                icon = if (r.victory) R.drawable.ic_flag else R.drawable.ic_skull,
+                tint = if (r.victory) R.color.toxic else R.color.blood,
+                title = dateFormat.format(Date(r.timestampMs)),
+                subtitle = if (r.mode == GameMode.SURVIVAL) {
+                    // En survie les ravitaillements tombent sans fin : seul le nombre ramassé compte
+                    resources.getQuantityString(
+                        R.plurals.scores_recent_survival, r.bags, modeLabel(r), r.bags, Format.distance(r.distanceMeters),
+                    )
+                } else {
+                    getString(
+                        R.string.scores_recent_subtitle,
+                        modeLabel(r), formatRadius(r.radiusMeters),
+                        r.bags, r.totalBags, Format.distance(r.distanceMeters),
+                    )
+                },
+                value = Format.duration(r.durationMs),
+            )
+        }
+        showSheet(sheet.root)
+    }
+
+    private fun addScoreRow(
+        container: LinearLayout,
+        @DrawableRes icon: Int,
+        @ColorRes tint: Int,
+        title: String,
+        subtitle: String? = null,
+        value: String? = null,
+    ) {
+        val row = ItemScoreBinding.inflate(layoutInflater, container, true)
+        row.icon.setImageResource(icon)
+        row.icon.imageTintList = ColorStateList.valueOf(color(tint))
+        row.title.text = title
+        row.subtitle.isVisible = subtitle != null
+        row.subtitle.text = subtitle
+        row.value.isVisible = value != null
+        row.value.text = value
+    }
+
+    private fun showRulesSheet() = showSheet(SheetRulesBinding.inflate(layoutInflater).root)
+
+    private fun showSheet(content: View) {
+        BottomSheetDialog(this).apply {
+            setContentView(content)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+            show()
+        }
+    }
+
+    private class BadgeInfo(
+        @param:StringRes val name: Int,
+        @param:StringRes val body: Int,
+        @param:DrawableRes val icon: Int,
+        @param:ColorRes val tint: Int,
+    )
+
+    private fun badgeInfo(badge: Badge) = when (badge) {
+        Badge.FIRST_RUN -> BadgeInfo(R.string.badge_first_run, R.string.badge_first_run_body, R.drawable.ic_run, R.color.toxic)
+        Badge.FIRST_WIN -> BadgeInfo(R.string.badge_first_win, R.string.badge_first_win_body, R.drawable.ic_flag, R.color.toxic)
+        Badge.TEN_K -> BadgeInfo(R.string.badge_ten_k, R.string.badge_ten_k_body, R.drawable.ic_run, R.color.loot)
+        Badge.MARATHON -> BadgeInfo(R.string.badge_marathon, R.string.badge_marathon_body, R.drawable.ic_trophy, R.color.loot)
+        Badge.BAGS_50 -> BadgeInfo(R.string.badge_bags, R.string.badge_bags_body, R.drawable.ic_bag, R.color.loot)
+        Badge.HARD_WIN -> BadgeInfo(R.string.badge_hard_win, R.string.badge_hard_win_body, R.drawable.ic_bolt, R.color.blood)
+        Badge.FLAWLESS -> BadgeInfo(R.string.badge_flawless, R.string.badge_flawless_body, R.drawable.ic_heart, R.color.blood)
+        Badge.SURVIVOR_10 -> BadgeInfo(R.string.badge_survivor, R.string.badge_survivor_body, R.drawable.ic_skull, R.color.zombie_screamer)
+        Badge.DAILY_STREAK_3 -> BadgeInfo(R.string.badge_streak, R.string.badge_streak_body, R.drawable.ic_calendar, R.color.toxic)
+    }
+
+    @StringRes
+    private fun rankName(rank: Rank) = when (rank) {
+        Rank.PREY -> R.string.rank_prey
+        Rank.RUNNER -> R.string.rank_runner
+        Rank.SURVIVOR -> R.string.rank_survivor
+        Rank.VETERAN -> R.string.rank_veteran
+        Rank.LEGEND -> R.string.rank_legend
+        Rank.IMMORTAL -> R.string.rank_immortal
+    }
+
+    @StringRes
+    private fun itemFoundText(item: Item) = when (item) {
+        Item.LURE -> R.string.item_found_lure
+        Item.ADRENALINE -> R.string.item_found_adrenaline
+        Item.EXTRA_LIFE -> R.string.item_found_life
+    }
+
+    private fun difficultyLabel(difficulty: Difficulty) = getString(
+        when (difficulty) {
+            Difficulty.EASY -> R.string.difficulty_easy
+            Difficulty.NORMAL -> R.string.difficulty_normal
+            Difficulty.HARD -> R.string.difficulty_hard
+        }
+    )
+
+    /** « Moyens », « Survie · Moyens » ou « Défi · Moyens ». */
+    private fun modeLabel(record: GameRecord) = when (record.mode) {
+        GameMode.CLASSIC -> difficultyLabel(record.difficulty)
+        GameMode.SURVIVAL -> getString(R.string.mode_survival) + " · " + difficultyLabel(record.difficulty)
+        GameMode.DAILY -> getString(R.string.mode_daily) + " · " + difficultyLabel(record.difficulty)
+    }
+
+    // ------------------------------------------------------------------ Partage et export
+
+    /** Image = capture de la carte (cadrée sur le tracé) + carte de résultat, sans les boutons. */
+    private fun shareGameResult() {
+        val record = lastRecord ?: return
+        gameMap.snapshot { mapBitmap ->
+            if (mapBitmap == null || isDestroyed) {
+                toast(R.string.toast_share_failed)
+                return@snapshot
+            }
+            shareImage(composeShareImage(mapBitmap), shareText(record))
+        }
+    }
+
+    private fun composeShareImage(mapBitmap: Bitmap): Bitmap {
+        val map = binding.map
+        val card = binding.resultCard
+        val mapPos = IntArray(2).also { map.getLocationInWindow(it) }
+        val cardPos = IntArray(2).also { card.getLocationInWindow(it) }
+        val cardLeft = (cardPos[0] - mapPos[0]).toFloat()
+        val cardTop = (cardPos[1] - mapPos[1]).toFloat()
+        val height = (cardTop.toInt() + card.height).coerceIn(1, map.height)
+
+        val image = createBitmap(map.width, height)
+        val canvas = Canvas(image)
+        canvas.drawBitmap(mapBitmap, null, android.graphics.Rect(0, 0, map.width, map.height), null)
+        canvas.withTranslation(cardLeft, cardTop) { card.draw(this) }
+        return image
+    }
+
+    private fun shareText(record: GameRecord) = if (record.victory) {
+        getString(R.string.share_text_victory, record.bags, Format.distance(record.distanceMeters), Format.duration(record.durationMs))
+    } else {
+        getString(R.string.share_text_defeat, Format.duration(record.durationMs), Format.distance(record.distanceMeters))
+    }
+
+    private fun shareImage(image: Bitmap, text: String) {
+        try {
+            val dir = File(cacheDir, "images").apply { mkdirs() }
+            val file = File(dir, "zombie_run.png")
+            FileOutputStream(file).use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val uri = FileProvider.getUriForFile(this, "$packageName.provider", file)
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, text)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, getString(R.string.share_chooser)))
+        } catch (e: Exception) {
+            toast(R.string.toast_share_failed)
+        } finally {
+            image.recycle()
+        }
+    }
+
+    /**
+     * Fichier GPX du parcours, enregistré où le joueur veut (Téléchargements, Drive…) via le
+     * sélecteur de fichiers d'Android, puis importable sur Strava, Garmin Connect, etc.
+     */
+    private fun exportGpx() {
+        val run = lastRun ?: return
+        if (run.points.size < 2) {
+            toast(R.string.toast_gpx_empty)
             return
         }
-
-        val myPos = locationOverlay.myLocation
-
-        map.overlays.removeAll { it is Marker || it is Polyline || it is Polygon }
-        map.overlays.add(locationOverlay)
-        zombies.clear()
-        objectives.clear()
-        extractionMarker = null
-        extractionHalo = null
-        score = 0
-        lives = 3
-        lastPos = myPos
-        isPaused = false
-        pauseOverlay.visibility = View.GONE
-
-        updateHud() // <-- CETTE FONCTION EST MAINTENANT BIEN DÉFINIE PLUS BAS
-
-        // Traceur
-        playerPathLine = Polyline()
-        playerPathLine?.outlinePaint?.color = Color.CYAN
-        playerPathLine?.outlinePaint?.strokeWidth = 8f
-        map.overlays.add(0, playerPathLine)
-
-        // Objectifs
-        for (i in 1..OBJECTIVE_TOTAL) spawnSmartObjective(i, myPos)
-
-        // Zombies (20 km)
-        val worldSizeKm = 20.0
-        val worldSizeDeg = worldSizeKm / 111.32
-        for (i in 1..ZOMBIE_COUNT) {
-            val angle = Random.nextDouble() * 2 * Math.PI
-            val dist = sqrt(Random.nextDouble()) * worldSizeDeg
-            val zLat = myPos.latitude + dist * cos(angle)
-            val zLon = myPos.longitude + dist * sin(angle)
-            createZombie(GeoPoint(zLat, zLon))
-        }
-
-        spawnExtraction(myPos, locked = true)
-
-        map.invalidate()
-        startTime = System.currentTimeMillis()
-        gameRunning = true
-        handler.removeCallbacks(gameLoop)
-        handler.post(gameLoop)
-
-        Toast.makeText(this, "RÉCUPÈRE LES $OBJECTIVE_TOTAL SACS !", Toast.LENGTH_LONG).show()
-    }
-
-    // --- MISE A JOUR GPS POUR VITESSE ---
-    override fun onLocationChanged(location: Location) {
-        if (!gameRunning) return
-
-        val speed = location.speed * 3.6f
-        currentKmph = speed
-
-        txtSpeed.text = String.format("%.1f km/h", currentKmph)
-
-        if (currentKmph > NOISE_THRESHOLD_KMH) {
-            txtNoise.text = "BRUYANT (DÉTECTION LARGE !)"
-            txtNoise.setTextColor(Color.RED)
-            txtSpeed.setTextColor(Color.RED)
-        } else {
-            txtNoise.text = "SILENCIEUX (INVISIBLE)"
-            txtNoise.setTextColor(Color.GREEN)
-            txtSpeed.setTextColor(Color.GREEN)
-        }
-    }
-
-    private val gameLoop = object : Runnable {
-        override fun run() {
-            if (!gameRunning) return
-            if (isPaused) return
-
-            val now = System.currentTimeMillis()
-            val millis = now - startTime
-            val seconds = (millis / 1000).toInt()
-            txtTimer.text = String.format("%02d:%02d", seconds / 60, seconds % 60)
-
-            val myPos = locationOverlay.myLocation ?: return
-
-            if (lastPos != null && distance(lastPos!!, myPos) > 0.000005) {
-                playerPathLine?.addPoint(myPos)
-                lastPos = myPos
-            }
-
-            // --- IA ZOMBIE ---
-            val zombiesChasing = ArrayList<Zombie>()
-
-            for (zombie in zombies) {
-                val distToPlayer = distance(zombie.marker.position, myPos)
-
-                // 1. DÉTECTION
-                if (zombie.state == ZombieState.WANDERING) {
-                    // A. Visuelle (Courte)
-                    if (distToPlayer < VISUAL_RADIUS) {
-                        zombie.state = ZombieState.CHASING
-                        zombie.wanderTarget = null
-                        zombiesChasing.add(zombie)
-                    }
-                    // B. Sonore (Longue si bruyant)
-                    else if (currentKmph > NOISE_THRESHOLD_KMH && distToPlayer < HEARING_RADIUS) {
-                        zombie.state = ZombieState.CHASING
-                        zombie.wanderTarget = null
-                        zombiesChasing.add(zombie)
-                    }
-                }
-
-                // 2. MOUVEMENT
-                if (zombie.state == ZombieState.CHASING) {
-                    if (distToPlayer > HEARING_RADIUS * 1.5) {
-                        zombie.state = ZombieState.WANDERING
-                        moveWandering(zombie)
-                    } else {
-                        val realSpeed = ZOMBIE_SPEED_CHASE * zombie.speedFactor
-                        moveLinearly(zombie, myPos, realSpeed)
-
-                        if (distToPlayer < 0.00005) {
-                            playerHit(zombie)
-                            if (lives <= 0) return
-                        }
-                        zombiesChasing.add(zombie)
-                    }
-                } else {
-                    moveWandering(zombie)
-                }
-            }
-
-            // 3. MEUTE
-            for (hunter in zombiesChasing) {
-                for (other in zombies) {
-                    if (other.state == ZombieState.WANDERING) {
-                        if (distance(hunter.marker.position, other.marker.position) < 0.001) {
-                            other.state = ZombieState.CHASING
-                        }
-                    }
-                }
-            }
-
-            // OBJECTIFS
-            val collected = ArrayList<Objective>()
-            for (obj in objectives) {
-                if (distance(myPos, obj.marker.position) < 0.00015) collected.add(obj)
-            }
-            for (obj in collected) {
-                map.overlays.remove(obj.marker)
-                map.overlays.remove(obj.halo)
-                objectives.remove(obj)
-                score++
-                updateHud()
-                vibrator.vibrate(VibrationEffect.createOneShot(100, VibrationEffect.DEFAULT_AMPLITUDE))
-
-                if (score == OBJECTIVE_TOTAL) {
-                    spawnExtraction(myPos, locked = false)
-                }
-            }
-
-            // FIN
-            if (extractionMarker != null && distance(myPos, extractionMarker!!.position) < 0.00015) {
-                if (score >= OBJECTIVE_TOTAL) {
-                    gameOver(true)
-                    return
-                }
-            }
-
-            map.invalidate()
-            handler.postDelayed(this, 100)
-        }
-    }
-
-    // --- LA FONCTION QUI MANQUAIT EST ICI ---
-    private fun updateHud() {
-        txtObjectives.text = "$score/$OBJECTIVE_TOTAL"
-        heart1.visibility = if (lives >= 1) View.VISIBLE else View.INVISIBLE
-        heart2.visibility = if (lives >= 2) View.VISIBLE else View.INVISIBLE
-        heart3.visibility = if (lives >= 3) View.VISIBLE else View.INVISIBLE
-    }
-    // ------------------------------------------
-
-    private fun spawnExtraction(center: GeoPoint, locked: Boolean) {
-        val pos: GeoPoint
-        if (extractionMarker != null) {
-            pos = extractionMarker!!.position
-            map.overlays.remove(extractionMarker)
-            if (extractionHalo != null) map.overlays.remove(extractionHalo)
-        } else {
-            val angle = Random.nextDouble() * 2 * Math.PI
-            val minRatio = 0.8
-            val randomRatio = minRatio + Random.nextDouble() * (1.0 - minRatio)
-            val distMeters = GAME_RADIUS * randomRatio
-            val distDeg = distMeters / 111319.0
-            val lat = center.latitude + distDeg * cos(angle)
-            val lon = center.longitude + distDeg * sin(angle)
-            pos = GeoPoint(lat, lon)
-        }
-
-        extractionMarker = Marker(map)
-        extractionMarker?.position = pos
-        extractionMarker?.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-
-        if (locked) {
-            extractionMarker?.title = "EXTRACTION (VERROUILLÉE)"
-            val icon = ContextCompat.getDrawable(this, R.drawable.ic_extraction_pin)?.mutate()
-            icon?.setTint(Color.RED)
-            extractionMarker?.icon = icon
-        } else {
-            extractionMarker?.title = "EXTRACTION (OUVERTE)"
-            val icon = ContextCompat.getDrawable(this, R.drawable.ic_extraction_pin)?.mutate()
-            icon?.setTint(Color.GREEN)
-            extractionMarker?.icon = icon
-
-            val haloPoints = ArrayList<GeoPoint>()
-            val radiusMeters = 30.0
-            for (i in 0..360 step 10) {
-                haloPoints.add(GeoPoint(
-                    pos.latitude + (radiusMeters / 111319f) * cos(Math.toRadians(i.toDouble())),
-                    pos.longitude + (radiusMeters / (111319f * cos(Math.toRadians(pos.latitude)))) * sin(Math.toRadians(i.toDouble()))
-                ))
-            }
-            extractionHalo = Polygon()
-            extractionHalo?.points = haloPoints
-            extractionHalo?.fillPaint?.color = Color.argb(60, 0, 255, 0)
-            extractionHalo?.outlinePaint?.color = Color.GREEN
-            map.overlays.add(0, extractionHalo)
-
-            Toast.makeText(this, "EXTRACTION DÉVERROUILLÉE ! FONCE !", Toast.LENGTH_LONG).show()
-            vibrator.vibrate(VibrationEffect.createOneShot(1000, VibrationEffect.DEFAULT_AMPLITUDE))
-        }
-        map.overlays.add(extractionMarker)
-    }
-
-    private fun spawnSmartObjective(index: Int, center: GeoPoint) {
-        val angle = Random.nextDouble() * 2 * Math.PI
-        val maxRadiusDeg = GAME_RADIUS / 111319.0
-        val dist = sqrt(Random.nextDouble()) * maxRadiusDeg
-        val lat = center.latitude + dist * cos(angle)
-        val lon = center.longitude + dist * sin(angle)
-        val pos = GeoPoint(lat, lon)
-
-        val haloPoints = ArrayList<GeoPoint>()
-        val visualRadius = 20.0
-        for (i in 0..360 step 10) {
-            haloPoints.add(GeoPoint(
-                lat + (visualRadius / 111319f) * cos(Math.toRadians(i.toDouble())),
-                lon + (visualRadius / (111319f * cos(Math.toRadians(lat)))) * sin(Math.toRadians(i.toDouble()))
-            ))
-        }
-        val halo = Polygon()
-        halo.points = haloPoints
-        halo.fillPaint.color = Color.argb(60, 0, 100, 255)
-        halo.outlinePaint.color = Color.BLUE
-        halo.outlinePaint.strokeWidth = 2f
-
-        val checkpoint = Marker(map)
-        checkpoint.position = pos
-        checkpoint.icon = ContextCompat.getDrawable(this, R.drawable.ic_bag)
-        checkpoint.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-
-        map.overlays.add(0, halo)
-        map.overlays.add(checkpoint)
-        objectives.add(Objective(checkpoint, halo))
-    }
-
-    private fun playerHit(zombie: Zombie) {
-        val angle = Random.nextDouble() * 2 * Math.PI
-        val pushBackDist = 0.0003
-        zombie.marker.position = GeoPoint(zombie.marker.position.latitude + pushBackDist * cos(angle), zombie.marker.position.longitude + pushBackDist * sin(angle))
-
-        // --- CORRECTION : SUPPRESSION DE LA LIGNE "zombie.path = null" QUI PLANTAIT ---
-        // Le zombie repart juste en arrière après avoir frappé
-
-        lives--
-        updateHud()
-        vibrator.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
-        Toast.makeText(this, "TOUCHÉ ! Vies: $lives", Toast.LENGTH_SHORT).show()
-        if (lives <= 0) gameOver(false)
-    }
-
-    private fun createZombie(pos: GeoPoint) {
-        val zMarker = Marker(map)
-        zMarker.position = pos
-        zMarker.icon = ContextCompat.getDrawable(this, R.drawable.ic_zombie_circle)
-        zMarker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-        map.overlays.add(zMarker)
-        zombies.add(Zombie(zMarker, pos))
-    }
-
-    private fun moveWandering(zombie: Zombie) {
-        if (zombie.wanderTarget == null) {
-            val angle = Random.nextDouble() * 2 * Math.PI
-            val dist = Random.nextDouble() * WANDER_RADIUS
-            val wLat = zombie.spawnLocation.latitude + dist * cos(angle)
-            val wLon = zombie.spawnLocation.longitude + dist * sin(angle)
-            zombie.wanderTarget = GeoPoint(wLat, wLon)
-        }
-        val target = zombie.wanderTarget!!
-        if (distance(zombie.marker.position, target) < ZOMBIE_SPEED_WANDER) {
-            if (Random.nextBoolean()) zombie.wanderTarget = null
-        } else {
-            moveLinearly(zombie, target, ZOMBIE_SPEED_WANDER)
-        }
-    }
-
-    private fun moveLinearly(zombie: Zombie, target: GeoPoint, speed: Double) {
-        val distTotal = distance(zombie.marker.position, target)
-        if (distTotal > 0) {
-            val ratio = speed / distTotal
-            val newLat = zombie.marker.position.latitude + (target.latitude - zombie.marker.position.latitude) * ratio
-            val newLon = zombie.marker.position.longitude + (target.longitude - zombie.marker.position.longitude) * ratio
-            zombie.marker.position = GeoPoint(newLat, newLon)
-        }
-    }
-
-    private fun gameOver(victory: Boolean) {
-        gameRunning = false
-        gameUIContainer.visibility = View.GONE
-        pauseOverlay.visibility = View.GONE
-        menuContainer.visibility = View.VISIBLE
-        lblResult.visibility = View.VISIBLE
-        btnShare.visibility = View.VISIBLE
-
-        if (victory) {
-            lblResult.text = "VICTOIRE !\nTemps: ${txtTimer.text}"
-            lblResult.setTextColor(Color.GREEN)
-        } else {
-            lblResult.text = "GAME OVER"
-            lblResult.setTextColor(Color.RED)
-        }
-    }
-
-    private fun shareGameResult() {
-        val rootView = window.decorView.rootView
-        val bitmap = Bitmap.createBitmap(rootView.width, rootView.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        rootView.draw(canvas)
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date(run.startMs))
         try {
-            val cachePath = File(externalCacheDir, "my_images/")
-            cachePath.mkdirs()
-            val file = File(cachePath, "zombie_run.png")
-            val stream = FileOutputStream(file)
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-            stream.close()
-            val contentUri: Uri = FileProvider.getUriForFile(this, "$packageName.provider", file)
-            val shareIntent = Intent(Intent.ACTION_SEND)
-            shareIntent.type = "image/png"
-            shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri)
-            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(shareIntent, "Partager"))
-        } catch (e: IOException) { }
+            gpxFileRequest.launch("runningmap-$stamp.gpx")
+        } catch (e: ActivityNotFoundException) {
+            toast(R.string.toast_export_failed)
+        }
     }
 
-    private fun distance(p1: GeoPoint, p2: GeoPoint): Double {
-        return sqrt((p1.latitude - p2.latitude).pow(2.0) + (p1.longitude - p2.longitude).pow(2.0))
+    private fun writeGpx(uri: Uri) {
+        val run = lastRun ?: return
+        try {
+            val gpx = Gpx.write(run.title, run.points, run.timesMs)
+            contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray(Charsets.UTF_8)) }
+                ?: throw java.io.IOException("Flux indisponible")
+            toast(R.string.toast_gpx_saved, long = true)
+        } catch (e: Exception) {
+            toast(R.string.toast_export_failed)
+        }
     }
 
-    private fun checkPermissionsAndStartGps() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            setupLocationOverlay()
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 1f, this)
+    // ------------------------------------------------------------------ Utilitaires
+
+    @ColorInt
+    private fun color(@ColorRes res: Int) = ContextCompat.getColor(this, res)
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
+
+    private fun formatInt(value: Int): String = NumberFormat.getIntegerInstance().format(value)
+
+    private fun formatRadius(meters: Int): String =
+        if (meters < 1000) getString(R.string.radius_meters, meters) else getString(R.string.radius_km, meters / 1000.0)
+
+    /** Petite icône colorée devant le texte d'une pastille. */
+    private fun TextView.setStartIcon(@DrawableRes res: Int, @ColorInt tint: Int, sizeDp: Int = 16) {
+        val px = (sizeDp * resources.displayMetrics.density).toInt()
+        val icon = AppCompatResources.getDrawable(context, res)!!.mutate().apply {
+            setBounds(0, 0, px, px)
+            setTint(tint)
+        }
+        setCompoundDrawablesRelative(icon, null, null, null)
+    }
+
+    private fun obtainVibrator(): Vibrator =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 1)
+            @Suppress("DEPRECATION")
+            getSystemService(VIBRATOR_SERVICE) as Vibrator
+        }
+
+    private fun vibrate(durationMs: Long) {
+        if (vibrator.hasVibrator()) {
+            vibrator.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
 
-    private fun setupLocationOverlay() {
-        locationOverlay = MyLocationNewOverlay(GpsMyLocationProvider(this), map)
-        locationOverlay.enableMyLocation()
-        locationOverlay.enableFollowLocation()
-        map.overlays.add(locationOverlay)
+    private fun toast(@StringRes text: Int, long: Boolean = false) {
+        Toast.makeText(this, getString(text), if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 1 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            setupLocationOverlay()
-            try {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 1f, this)
-            } catch (e: SecurityException) {}
-        }
+    private companion object {
+        const val TICK_MS = 100L
+        const val MAX_TICK_MS = 500L
+        const val BLINK_MS = 250L
+        const val NOISE_PULSE_MS = 650L
+        const val BANNER_MS = 2_800L
+        const val RECENT_GAMES_SHOWN = 10
+        const val BADGES_PER_ROW = 3
+        const val PREF_VIEW_3D = "view3d"
+        const val PREF_MODE = "mode"
+        const val PREF_DIFFICULTY = "difficulty"
+        const val PREF_RADIUS = "radius"
+        const val PREF_BAGS = "bags"
+        /** Une position plus vieille n'est pas utilisée pour démarrer une partie. */
+        const val FRESH_LOCATION_MS = 60_000L
+        /** Après un fix GPS, les positions réseau (moins précises) sont ignorées pendant ce temps. */
+        const val GPS_PRIORITY_MS = 10_000L
+        /** Nouveau préchargement du plan des rues si le joueur s'est déplacé d'autant. */
+        const val PREFETCH_MOVE_M = 1_000.0
+        // Carte hors ligne : la zone de jeu + une marge (tuiles vectorielles très légères)
+        const val OFFLINE_MAP_MARGIN_M = 600.0
+        const val OFFLINE_MAP_MIN_RADIUS_M = 2_000.0
+        const val OFFLINE_MAP_MAX_RADIUS_M = 6_000.0
     }
-
-    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-    override fun onProviderEnabled(provider: String) {}
-    override fun onProviderDisabled(provider: String) {}
-
-    override fun onResume() { super.onResume(); map.onResume() }
-    override fun onPause() { super.onPause(); map.onPause() }
 }
