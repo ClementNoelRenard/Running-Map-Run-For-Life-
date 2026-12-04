@@ -97,10 +97,16 @@ class GameMap(
     private var extractionOpen = false
     private var trail: List<LatLon> = emptyList()
     private var lure: LatLon? = null
+    private var glue: LatLon? = null
+    private var bonuses: List<LatLon> = emptyList()
+    private var pacer: LatLon? = null
     private var lastLocation: Location? = null
 
     var is3D = false
         private set
+
+    /** Orientation de la carte (degrés, 0 = nord en haut), pour orienter les flèches du HUD. */
+    val cameraBearing: Double get() = map?.cameraPosition?.bearing ?: 0.0
     var isFollowing = true
         private set
 
@@ -151,6 +157,7 @@ class GameMap(
         s.addImage(IMG_EXIT_LOCKED, ContextCompat.getDrawable(context, R.drawable.ic_map_exit_locked)!!.toBitmap())
         s.addImage(IMG_EXIT_OPEN, ContextCompat.getDrawable(context, R.drawable.ic_map_exit_open)!!.toBitmap())
         s.addImage(IMG_LURE, ContextCompat.getDrawable(context, R.drawable.ic_map_lure)!!.toBitmap())
+        s.addImage(IMG_BONUS, ContextCompat.getDrawable(context, R.drawable.ic_map_bonus)!!.toBitmap())
     }
 
     @ColorInt
@@ -195,6 +202,19 @@ class GameMap(
             lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
         ))
 
+        // Flaque de glu posée par le joueur (sous la horde)
+        val glueColor = paletteColor(R.color.glue)
+        s.addSource(GeoJsonSource(SRC_GLUE, emptyCollection()))
+        s.addLayer(FillLayer(SRC_GLUE, SRC_GLUE).withProperties(
+            fillColor(glueColor), fillOpacity(0.3f), fillOutlineColor(glueColor),
+        ))
+
+        // Mode lièvre : le lièvre qui court sur ton parcours
+        s.addSource(GeoJsonSource(SRC_PACER, emptyCollection()))
+        s.addLayer(CircleLayer(SRC_PACER, SRC_PACER).withProperties(
+            circleRadius(9f), circleColor(loot), circleStrokeColor(Color.WHITE), circleStrokeWidth(2.5f),
+        ))
+
         // La horde : une couleur par type, cerclée de blanc pour les zombies qui te chassent
         val chasing = eq(get("chasing"), literal(true))
         s.addSource(GeoJsonSource(SRC_ZOMBIES, emptyCollection()))
@@ -219,6 +239,12 @@ class GameMap(
             iconImage(IMG_LURE), iconAllowOverlap(true), iconIgnorePlacement(true),
         ))
 
+        // Caches bonus repérées en courant
+        s.addSource(GeoJsonSource(SRC_BONUS, emptyCollection()))
+        s.addLayer(SymbolLayer(SRC_BONUS, SRC_BONUS).withProperties(
+            iconImage(IMG_BONUS), iconAllowOverlap(true), iconIgnorePlacement(true),
+        ))
+
         s.addSource(GeoJsonSource(SRC_BAGS, emptyCollection()))
         s.addLayer(SymbolLayer(SRC_BAGS, SRC_BAGS).withProperties(
             iconImage(IMG_BAG), iconAllowOverlap(true), iconIgnorePlacement(true),
@@ -237,6 +263,9 @@ class GameMap(
         setExtraction(extraction, extractionOpen)
         updateTrail(trail)
         setLure(lure)
+        setGlue(glue)
+        setBonuses(bonuses)
+        setPoint(SRC_PACER, pacer)
     }
 
     // ------------------------------------------------------------------ Position du joueur
@@ -330,15 +359,48 @@ class GameMap(
         updateTrail(trail)
         setObjectives(objectives)
         setExtraction(extractionPosition, open = false)
-        setLure(null)
+        clearEffects()
         follow()
+    }
+
+    /** Efface leurre, glu, caches et lièvre (début et fin de partie). */
+    fun clearEffects() {
+        setLure(null)
+        setGlue(null)
+        setBonuses(emptyList())
+        setPacer(null)
     }
 
     /** Leurre posé (null = aucun). À appeler quand il est posé ou expire. */
     fun setLure(position: LatLon?) {
         lure = position
-        val s = style ?: return
-        s.getSourceAs<GeoJsonSource>(SRC_LURE)?.setGeoJson(
+        setPoint(SRC_LURE, position)
+    }
+
+    /** Flaque de glu (null = aucune). */
+    fun setGlue(position: LatLon?) {
+        glue = position
+        style?.getSourceAs<GeoJsonSource>(SRC_GLUE)?.setGeoJson(
+            FeatureCollection.fromFeatures(listOfNotNull(position?.let { Feature.fromGeometry(circle(it, Tuning.GLUE_RADIUS_M)) }))
+        )
+    }
+
+    fun setBonuses(positions: List<LatLon>) {
+        bonuses = positions
+        style?.getSourceAs<GeoJsonSource>(SRC_BONUS)?.setGeoJson(
+            FeatureCollection.fromFeatures(positions.map { Feature.fromGeometry(it.toPoint()) })
+        )
+    }
+
+    /** Position du lièvre (null = pas de lièvre). Appelé à chaque image : ne fait rien si rien n'a bougé. */
+    fun setPacer(position: LatLon?) {
+        if (position == pacer) return
+        pacer = position
+        setPoint(SRC_PACER, position)
+    }
+
+    private fun setPoint(source: String, position: LatLon?) {
+        style?.getSourceAs<GeoJsonSource>(source)?.setGeoJson(
             FeatureCollection.fromFeatures(listOfNotNull(position?.let { Feature.fromGeometry(it.toPoint()) }))
         )
     }
@@ -471,7 +533,11 @@ class GameMap(
         private const val SRC_BAGS = "rm-bags"
         private const val SRC_EXIT = "rm-exit"
         private const val SRC_LURE = "rm-lure"
+        private const val SRC_GLUE = "rm-glue"
+        private const val SRC_BONUS = "rm-bonus"
+        private const val SRC_PACER = "rm-pacer"
         private const val IMG_LURE = "rm-lure"
+        private const val IMG_BONUS = "rm-bonus"
         private const val IMG_BAG = "rm-bag"
         private const val IMG_EXIT_LOCKED = "rm-exit-locked"
         private const val IMG_EXIT_OPEN = "rm-exit-open"

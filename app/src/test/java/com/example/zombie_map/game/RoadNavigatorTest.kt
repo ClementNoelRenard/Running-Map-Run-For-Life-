@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 class RoadNavigatorTest {
@@ -108,15 +109,18 @@ class RoadNavigatorTest {
         val game = GameEngine.create(settings, start, Random(3), g)
 
         assertTrue(game.followsRoads)
-        assertEquals(5, game.remainingObjectives.map { it.position }.toSet().size) // 5 sacs distincts
-        game.remainingObjectives.forEach {
-            assertEquals(0.0, GeoMath.distanceMeters(it.position, g.position(g.nearestNode(it.position))), 1e-9)
-            assertTrue(GeoMath.distanceMeters(start, it.position) in Tuning.SAFE_START_RADIUS_M..500.0)
-        }
-        val exit = game.extraction!!
-        assertEquals(0.0, GeoMath.distanceMeters(exit, g.position(g.nearestNode(exit))), 1e-9)
-        assertTrue(GeoMath.distanceMeters(start, exit) in 400.0..500.0)
-        assertEquals(GameEngine.zombieCountFor(500.0 + Tuning.ZOMBIE_SPAWN_MARGIN_M), game.zombies.size)
+        // Premier sac sur une rue, à 125–300 m PAR LES RUES du départ
+        val bag = game.remainingObjectives.single().position
+        val bagNode = g.nearestNode(bag)
+        assertEquals(0.0, GeoMath.distanceMeters(bag, g.position(bagNode)), 1e-9)
+        val field = FlowField(g, 10_000.0).apply { compute(g.nearestNode(start)) }
+        assertTrue(field.distanceToRoot(bagNode) in 124.9..300.1)
+
+        // Densité de rues prise en compte (ce quadrillage à 100 m est peu dense : horde réduite)
+        val spawnRadius = 500.0 + Tuning.ZOMBIE_SPAWN_MARGIN_M
+        val density = Spawner(g, Random(0)).roadDensityFactor(start, spawnRadius)
+        assertEquals(Tuning.ROAD_DENSITY_FACTOR_MIN, density, 1e-9)
+        assertEquals((GameEngine.zombieCountFor(spawnRadius) * density).roundToInt(), game.zombies.size)
         game.zombies.forEach { assertEquals(it.position, g.position(it.node)) }
     }
 

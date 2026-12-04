@@ -46,7 +46,7 @@
     <string name="pause_title">PAUSE</string>
     <string name="pause_subtitle" tools:ignore="Typos">Les zombies t\'attendent…</string>
     <string name="pause_resume">REPRENDRE</string>
-    <string name="pause_abandon">ABANDONNER</string>
+    <string name="pause_slide_stop">GLISSE POUR TERMINER</string>
 
     <!-- Fin de partie -->
     <string name="result_brand">RUNNINGMAP · RUN FOR YOUR LIFE</string>
@@ -60,6 +60,7 @@
     <string name="result_menu">MENU</string>
     <!-- Toujours au moins 3 sacs (minimum du menu) : pas besoin de pluriel -->
     <string name="share_text_victory" tools:ignore="PluralsCandidate">J\'ai échappé à la horde : %1$d sacs, %2$s en %3$s ! #RunningMap</string>
+    <string name="share_text_training">Course contre le lièvre : %1$s en %2$s (%3$s /km). #RunningMap</string>
     <string name="share_text_defeat">La horde m\'a eu après %1$s et %2$s… #RunningMap</string>
 
     <!-- Tableau des scores -->
@@ -83,9 +84,9 @@
     <!-- Règles -->
     <string name="rules_title">COMMENT SURVIVRE</string>
     <string name="rules_bags_title">Récupère les sacs</string>
-    <string name="rules_bags_body">Entre dans le halo ambré d\'un sac pour le ramasser. Ils sont tous posés dans des rues.</string>
+    <string name="rules_bags_body">Un sac à la fois apparaît dans une rue que tu peux rejoindre. Entre dans son halo ambré pour le ramasser : le suivant apparaît plus loin.</string>
     <string name="rules_exit_title">Rejoins l\'extraction</string>
-    <string name="rules_exit_body">Quand tu as tous les sacs, l\'épingle rouge passe au vert : entre dans son halo pour gagner.</string>
+    <string name="rules_exit_body">Quand tu as tous les sacs, l\'extraction apparaît près de toi : entre dans son halo vert pour gagner.</string>
     <string name="rules_silent_title">Sous 5 km/h, tu es silencieux</string>
     <string name="rules_silent_body">Un zombie ne te repère alors qu\'à 20 m, s\'il te voit.</string>
     <string name="rules_loud_title">Au-dessus, ils t\'entendent</string>
@@ -139,7 +140,7 @@
 
     <!-- Zombies -->
     <string name="rules_zombies">Les zombies</string>
-    <string name="rules_items">Les objets (trouvés dans les sacs)</string>
+    <string name="rules_items">Les objets (sacs et caches bonus)</string>
     <string name="rules_modes">Les modes de jeu</string>
     <string name="zombie_walker">Marcheur</string>
     <string name="zombie_walker_body">Le zombie ordinaire. Rouge vif quand il te chasse.</string>
@@ -218,6 +219,90 @@
     <string name="health_privacy_title">RunningMap et Santé Connect</string>
     <string name="health_privacy_body">RunningMap n\'écrit dans Santé Connect que les courses que tu choisis d\'exporter depuis l\'écran de fin de partie : type d\'activité (course), heure de début et de fin, distance et tracé GPS.\n\nL\'appli ne lit aucune donnée de santé et n\'envoie rien à un serveur : tout reste sur ton téléphone, dans Santé Connect.\n\nTu peux retirer l\'autorisation à tout moment dans les réglages de Santé Connect.</string>
     <string name="close">FERMER</string>
+
+    <!-- Mode lièvre -->
+    <string name="mode_training">Lièvre</string>
+    <string name="mode_training_hint">Sans zombies : un lièvre court sur ton propre parcours à l\'allure que tu vises. Reste devant lui !</string>
+    <string name="caption_pace">Allure visée</string>
+    <string name="pace_value">%1$s /KM</string>
+    <string name="pace_hint">Soit %1$.1f km/h. Le lièvre part %2$d s après toi.</string>
+    <string name="caption_pacer">Lièvre</string>
+    <string name="hud_gap_ahead">+%1$s</string>
+    <string name="hud_gap_behind">−%1$s</string>
+    <string name="hud_target_pace">OBJECTIF %1$s /KM</string>
+    <string name="banner_training_start">GARDE TON ALLURE : %1$s /KM</string>
+    <string name="banner_pacer_passed">LE LIÈVRE TE DÉPASSE !</string>
+    <string name="banner_pacer_retaken">TU REPASSES DEVANT !</string>
+    <string name="result_pacer_win">LIÈVRE BATTU !</string>
+    <string name="result_pacer_lose">TROP LENT…</string>
+    <string name="result_settings_training">Lièvre · objectif %1$s /km</string>
+    <string name="caption_avg_pace">Allure /km</string>
+    <string name="scores_recent_training">Lièvre %1$s /km · %2$s</string>
+
+    <!-- Jour et nuit -->
+    <string name="period_day">JOUR : la horde est nombreuse et rapide, mais elle perd vite ta trace.</string>
+    <string name="period_night">NUIT : moins de zombies, mais ils te pistent bien plus longtemps.</string>
+
+    <!-- Objectif de la semaine -->
+    <string name="weekly_line">SEMAINE : %1$s / %2$d KM</string>
+    <string name="weekly_done">OBJECTIF DE LA SEMAINE ATTEINT : %1$s</string>
+    <string name="scores_weekly">Objectif de la semaine</string>
+    <string name="weekly_progress">%1$s sur %2$d km</string>
+    <string name="weekly_goal_value">%1$d KM</string>
+    <string name="weekly_hint">Rater une semaine ne remet rien à zéro.</string>
+
+    <!-- Poussée, tir, glu, caches bonus -->
+    <string name="hud_shove">Repousser la horde</string>
+    <string name="hud_shoot">Tirer</string>
+    <string name="shove_charging">%1$d %%</string>
+    <string name="shove_ready">POUSSER</string>
+    <string name="item_ammo">Munitions</string>
+    <string name="item_ammo_body">3 cartouches : quand un zombie est à moins de 30 m, le bouton rouge l\'abat.</string>
+    <string name="item_glue">Glu</string>
+    <string name="item_glue_body">Posée là où tu es : pendant 45 s, les zombies qui y passent avancent au ralenti.</string>
+    <string name="item_found_ammo">MUNITIONS +3 !</string>
+    <string name="item_found_glue">GLU TROUVÉE !</string>
+    <string name="effect_glue">GLU %1$d s</string>
+    <string name="banner_bag_spawned">NOUVEAU SAC REPÉRÉ !</string>
+    <string name="target_bag">SAC · %1$s</string>
+    <string name="target_supply">RAVITAILLEMENT · %1$s</string>
+    <string name="target_exit">EXTRACTION · %1$s</string>
+    <string name="banner_bonus_spotted">CACHE BONUS REPÉRÉE !</string>
+    <string name="banner_bonus_spotted_sub">Fonce, elle disparaît dans 2 minutes</string>
+    <string name="banner_shove_ready">POUSSÉE PRÊTE !</string>
+    <plurals name="banner_shoved">
+        <item quantity="one">%d ZOMBIE REPOUSSÉ !</item>
+        <item quantity="other">%d ZOMBIES REPOUSSÉS !</item>
+    </plurals>
+    <string name="banner_shove_empty">PERSONNE À REPOUSSER</string>
+    <string name="banner_shot">ZOMBIE ABATTU !</string>
+    <string name="banner_glue_placed">GLU POSÉE !</string>
+    <string name="banner_glue_over">LA GLU A SÉCHÉ</string>
+    <string name="rules_more">Pour s\'en sortir</string>
+    <string name="rules_bonus_title">Caches bonus</string>
+    <string name="rules_bonus_body">En courant, des caches cyan apparaissent devant toi. Elles contiennent un objet et disparaissent au bout de 2 minutes.</string>
+    <string name="rules_shove_title">Poussée</string>
+    <string name="rules_shove_body">Ton énergie se recharge en courant (300 m). Pleine, elle repousse et sonne les zombies à moins de 60 m.</string>
+    <string name="rules_day_title">Jour et nuit</string>
+    <string name="rules_day_body">Le jour, la horde est nombreuse et rapide mais perd vite ta trace. La nuit, moins de zombies, mais ils te pistent plus longtemps. Un quartier animé cache une plus grosse horde.</string>
+    <string name="rules_pocket_title">Téléphone en poche</string>
+    <string name="rules_pocket_body">La partie continue écran éteint : le téléphone vibre de plus en plus vite quand un zombie approche.</string>
+    <string name="rules_training_title">Lièvre</string>
+    <string name="rules_training_body">Entraînement sans zombies : le lièvre suit ton parcours à l\'allure choisie. Termine devant lui pour le battre.</string>
+
+    <!-- Nouveaux badges -->
+    <string name="badge_escape">Grande évasion</string>
+    <string name="badge_escape_body">Gagner après 5 km de course</string>
+    <string name="badge_close_call">Sueurs froides</string>
+    <string name="badge_close_call_body">Gagner avec une seule vie</string>
+    <string name="badge_pacer">Plus vif que le lièvre</string>
+    <string name="badge_pacer_body">Finir devant lui après 3 km</string>
+
+    <!-- Mode poche (notification pendant la partie) -->
+    <string name="notif_channel">Partie en cours</string>
+    <string name="notif_title">Les zombies te traquent</string>
+    <string name="notif_text">Partie en cours : touche pour revenir au jeu.</string>
+    <string name="loading_safety">Regarde la route, pas l\'écran : le téléphone vibre de plus en plus fort quand un zombie approche, même écran éteint.</string>
 
     <!-- Carte -->
     <string name="map_attribution">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</string>

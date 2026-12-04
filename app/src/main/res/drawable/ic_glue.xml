@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glu (goutte et flaque) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,2c-3.6,3.2 -5.4,5.9 -5.4,8.2c0,3.1 2.4,5.2 5.4,5.2s5.4,-2.1 5.4,-5.2C17.4,7.9 15.6,5.2 12,2z M3,19.5c0,-1.4 4,-2.5 9,-2.5s9,1.1 9,2.5S17,22 12,22S3,20.9 3,19.5z" />
+</vector>

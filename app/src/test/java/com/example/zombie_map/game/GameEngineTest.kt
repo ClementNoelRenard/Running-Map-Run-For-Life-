@@ -2,6 +2,7 @@ package com.example.zombie_map.game
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -227,13 +228,12 @@ class GameEngineTest {
         val settings = GameSettings(Difficulty.EASY, gameRadiusMeters = 1_000.0, objectiveCount = 7)
         val game = GameEngine.create(settings, start, Random(7))
 
-        assertEquals(7, game.remainingObjectives.size)
+        // Un seul sac au départ (25 à 60 % du rayon), les suivants apparaissent un par un
+        assertEquals(1, game.remainingObjectives.size)
         assertEquals(7, game.objectiveTotal)
-        game.remainingObjectives.forEach {
-            assertTrue(GeoMath.distanceMeters(start, it.position) in 49.9..1_000.1)
-        }
-
-        assertTrue(GeoMath.distanceMeters(start, game.extraction!!) in 799.9..1_000.1)
+        assertTrue(GeoMath.distanceMeters(start, game.remainingObjectives.single().position) in 249.9..600.1)
+        // L'extraction n'apparaît qu'une fois tous les sacs ramassés
+        assertNull(game.extraction)
 
         val spawnRadius = 1_000.0 + Tuning.ZOMBIE_SPAWN_MARGIN_M
         assertEquals(GameEngine.zombieCountFor(spawnRadius), game.zombies.size)
@@ -244,6 +244,28 @@ class GameEngineTest {
         }
         assertEquals(3, game.lives)
         assertEquals(0, game.score)
+    }
+
+    @Test
+    fun `les sacs apparaissent un par un pres du joueur, puis l'extraction`() {
+        val game = GameEngine.create(GameSettings(Difficulty.EASY, 500.0, objectiveCount = 3), start, Random(2))
+        repeat(3) { i ->
+            val bag = game.remainingObjectives.single()
+            val events = game.tick(bag.position, silent, 0.1)
+            assertTrue(events.contains(GameEvent.ObjectiveCollected(bag)))
+            if (i < 2) {
+                // Le suivant apparaît à 125–300 m (par les rues) de l'endroit où le joueur est arrivé
+                val next = events.filterIsInstance<GameEvent.ObjectiveSpawned>().single().objective
+                assertEquals(listOf(next), game.remainingObjectives)
+                assertTrue(GeoMath.distanceMeters(bag.position, next.position) in 124.9..300.1)
+                assertFalse(game.extractionUnlocked)
+            } else {
+                assertTrue(events.contains(GameEvent.ExtractionUnlocked))
+                assertTrue(game.remainingObjectives.isEmpty())
+                assertTrue(GeoMath.distanceMeters(bag.position, game.extraction!!) in 124.9..300.1)
+            }
+        }
+        assertTrue(game.tick(game.extraction!!, silent, 0.1).contains(GameEvent.Victory))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.example.zombie_map.game
 
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -18,9 +19,14 @@ data class GameRecord(
     val mode: GameMode = GameMode.CLASSIC,
     /** Morsures subies pendant la partie. */
     val hits: Int = 0,
+    /** Mode lièvre : allure visée (s/km), 0 sinon. Victoire = fini devant le lièvre. */
+    val paceSecPerKm: Int = 0,
 ) {
     /** Deux parties classiques ne sont comparables (record) qu'avec les mêmes réglages. */
     val settingsKey: Triple<Difficulty, Int, Int> get() = Triple(difficulty, radiusMeters, totalBags)
+
+    /** Victoire contre les zombies (un entraînement réussi ne compte pas comme une victoire). */
+    val isZombieVictory: Boolean get() = victory && mode.hasZombies
 
     fun date(zone: ZoneId): LocalDate = Instant.ofEpochMilli(timestampMs).atZone(zone).toLocalDate()
 }
@@ -28,7 +34,7 @@ data class GameRecord(
 /** Cumuls des parties sorties de l'historique (pour que les totaux ne baissent jamais). */
 data class Totals(val games: Int = 0, val victories: Int = 0, val distanceMeters: Double = 0.0, val bags: Int = 0) {
     operator fun plus(r: GameRecord) =
-        Totals(games + 1, victories + if (r.victory) 1 else 0, distanceMeters + r.distanceMeters, bags + r.bags)
+        Totals(games + 1, victories + if (r.isZombieVictory) 1 else 0, distanceMeters + r.distanceMeters, bags + r.bags)
 }
 
 /**
@@ -46,7 +52,7 @@ class ScoreBoard(records: List<GameRecord> = emptyList(), archived: Totals = Tot
     private var archived = archived
 
     val gamesPlayed get() = archived.games + history.size
-    val victories get() = archived.victories + history.count { it.victory }
+    val victories get() = archived.victories + history.count { it.isZombieVictory }
     val totalDistanceMeters get() = archived.distanceMeters + history.sumOf { it.distanceMeters }
     val totalBags get() = archived.bags + history.sumOf { it.bags }
 
@@ -117,6 +123,17 @@ class ScoreBoard(records: List<GameRecord> = emptyList(), archived: Totals = Tot
         return best
     }
 
+    // ------------------------------------------------------------------ Objectif de la semaine
+
+    /** Distance courue cette semaine (du lundi à [today] inclus), tous modes confondus. */
+    fun weekDistanceMeters(today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Double {
+        val monday = today.with(DayOfWeek.MONDAY)
+        return history.filter {
+            val day = it.date(zone)
+            !day.isBefore(monday) && !day.isAfter(today)
+        }.sumOf { it.distanceMeters }
+    }
+
     // ------------------------------------------------------------------ Ajout
 
     /** Ajoute une partie. Retourne true si c'est un nouveau record pour son mode et ses réglages. */
@@ -134,6 +151,7 @@ class ScoreBoard(records: List<GameRecord> = emptyList(), archived: Totals = Tot
                 val previous = dailyBest(record.date(zone), zone)
                 record.victory && (previous == null || record.durationMs < previous.durationMs)
             }
+            GameMode.TRAINING -> false
         }
         history += record
         trim()
@@ -160,7 +178,7 @@ class ScoreBoard(records: List<GameRecord> = emptyList(), archived: Totals = Tot
 
     /**
      * Première ligne : cumuls archivés ; puis une ligne par partie :
-     * horodatage;victoire;durée;distance;sacs;total;difficulté;zone;mode;morsures
+     * horodatage;victoire;durée;distance;sacs;total;difficulté;zone;mode;morsures;allure
      */
     fun encode(): String = buildString {
         append(String.format(Locale.ROOT, "#totals;%d;%d;%.1f;%d", archived.games, archived.victories, archived.distanceMeters, archived.bags))
@@ -178,6 +196,7 @@ class ScoreBoard(records: List<GameRecord> = emptyList(), archived: Totals = Tot
                     r.radiusMeters,
                     r.mode.name,
                     r.hits,
+                    r.paceSecPerKm,
                 ).joinToString(";")
             )
         }
@@ -186,7 +205,7 @@ class ScoreBoard(records: List<GameRecord> = emptyList(), archived: Totals = Tot
     companion object {
         const val MAX_RECORDS = 300
 
-        /** Relit le format de [encode] (et l'ancien format à 8 champs) ; les lignes illisibles sont ignorées. */
+        /** Relit le format de [encode] (et les anciens formats à 8 et 10 champs) ; les lignes illisibles sont ignorées. */
         fun decode(text: String?): ScoreBoard {
             if (text.isNullOrBlank()) return ScoreBoard()
             var archived = Totals()
@@ -197,7 +216,7 @@ class ScoreBoard(records: List<GameRecord> = emptyList(), archived: Totals = Tot
                     runCatching { archived = Totals(f[1].toInt(), f[2].toInt(), f[3].toDouble(), f[4].toInt()) }
                     continue
                 }
-                if (f.size != 8 && f.size != 10) continue
+                if (f.size != 8 && f.size != 10 && f.size != 11) continue
                 runCatching {
                     GameRecord(
                         timestampMs = f[0].toLong(),
@@ -208,8 +227,9 @@ class ScoreBoard(records: List<GameRecord> = emptyList(), archived: Totals = Tot
                         totalBags = f[5].toInt(),
                         difficulty = Difficulty.valueOf(f[6]),
                         radiusMeters = f[7].toInt(),
-                        mode = if (f.size == 10) GameMode.valueOf(f[8]) else GameMode.CLASSIC,
-                        hits = if (f.size == 10) f[9].toInt() else 0,
+                        mode = if (f.size >= 10) GameMode.valueOf(f[8]) else GameMode.CLASSIC,
+                        hits = if (f.size >= 10) f[9].toInt() else 0,
+                        paceSecPerKm = if (f.size >= 11) f[10].toInt() else 0,
                     )
                 }.getOrNull()?.let { records += it }
             }

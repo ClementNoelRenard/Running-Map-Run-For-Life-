@@ -78,10 +78,17 @@ class OverpassClient(
         private const val HIGHWAYS = "primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|" +
             "unclassified|residential|living_street|pedestrian|service|road|track"
 
+        /** Voies interdites au public : un sac posé là serait inaccessible. */
+        private const val PRIVATE_ACCESS = "private|no|customers|delivery|permit"
+
+        /** Allées privées, parkings et drive : impasses où un sac n'a rien à faire. */
+        private const val PRIVATE_SERVICE = "driveway|parking_aisle|drive-through|emergency_access"
+
         fun buildQuery(center: LatLon, radiusMeters: Int): String = String.format(
             Locale.ROOT,
-            "[out:json][timeout:25];way[\"highway\"~\"^(%s)$\"](around:%d,%.6f,%.6f);(._;>;);out skel;",
-            HIGHWAYS, radiusMeters, center.lat, center.lon,
+            "[out:json][timeout:25];way[\"highway\"~\"^(%s)$\"][\"access\"!~\"^(%s)$\"][\"service\"!~\"^(%s)$\"]" +
+                "(around:%d,%.6f,%.6f);(._;>;);out skel;",
+            HIGHWAYS, PRIVATE_ACCESS, PRIVATE_SERVICE, radiusMeters, center.lat, center.lon,
         )
     }
 }

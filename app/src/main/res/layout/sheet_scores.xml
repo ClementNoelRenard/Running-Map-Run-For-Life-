@@ -68,6 +68,76 @@
                 tools:text="Encore 7,5 km pour devenir SURVIVANT" />
         </LinearLayout>
 
+        <!-- Objectif de la semaine (réglable) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_tile"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="bottom"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/scores_weekly"
+                    android:textAppearance="@style/TextAppearance.RM.Caption" />
+
+                <TextView
+                    android:id="@+id/weeklyGoal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.RM.Headline"
+                    android:textColor="@color/toxic"
+                    tools:text="10 KM" />
+            </LinearLayout>
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/weeklyProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:max="1000"
+                app:indicatorColor="@color/toxic"
+                app:trackColor="@color/night_600"
+                app:trackCornerRadius="4dp"
+                app:trackThickness="8dp" />
+
+            <TextView
+                android:id="@+id/weeklyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textAppearance="@style/TextAppearance.RM.Body"
+                tools:text="3,20 km sur 10 km" />
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/weeklySlider"
+                style="@style/Widget.RM.Slider"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/scores_weekly"
+                android:stepSize="5"
+                android:value="10"
+                android:valueFrom="5"
+                android:valueTo="60" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/weekly_hint"
+                android:textAppearance="@style/TextAppearance.RM.Body"
+                android:textSize="12sp" />
+        </LinearLayout>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -25,6 +25,9 @@
     <color name="zombie_runner">#FFFF9F1C</color>
     <color name="zombie_screamer">#FFB266FF</color>
     <color name="zombie_stalker">#FFD9D9D9</color>
+    <!-- Caches bonus et flaque de glu -->
+    <color name="bonus">#FF4FD8FF</color>
+    <color name="glue">#FF3FD0C9</color>
 
     <color name="ink">#FFF2F5EE</color>
     <color name="ink_muted">#FF9AA394</color>

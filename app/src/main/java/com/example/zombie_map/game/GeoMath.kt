@@ -1,6 +1,8 @@
 package com.example.zombie_map.game
 
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -37,6 +39,19 @@ object GeoMath {
     /** Point à [distanceMeters] de [from] dans la direction [bearingRad] (0 = nord, sens horaire). */
     fun destination(from: LatLon, bearingRad: Double, distanceMeters: Double) =
         offset(from, distanceMeters * cos(bearingRad), distanceMeters * sin(bearingRad))
+
+    /** Direction de [from] vers [to] en radians (0 = nord, sens horaire, entre -π et π). */
+    fun bearingRad(from: LatLon, to: LatLon): Double {
+        val north = (to.lat - from.lat) * METERS_PER_DEGREE_LAT
+        val east = (to.lon - from.lon) * metersPerDegreeLon((from.lat + to.lat) / 2)
+        return atan2(east, north)
+    }
+
+    /** Écart entre deux directions (radians), entre 0 et π. */
+    fun angleBetween(a: Double, b: Double): Double {
+        val d = abs(a - b) % (2 * PI)
+        return if (d > PI) 2 * PI - d else d
+    }
 
     /** Avance de [stepMeters] depuis [from] en direction de [to], sans jamais dépasser la cible. */
     fun moveTowards(from: LatLon, to: LatLon, stepMeters: Double): LatLon {

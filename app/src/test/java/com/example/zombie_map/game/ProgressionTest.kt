@@ -104,13 +104,14 @@ class ProgressionTest {
 
         board.add(record(distance = 10_500.0, difficulty = Difficulty.HARD, hits = 0, bags = 5), utc)
         assertEquals(
-            setOf(Badge.FIRST_RUN, Badge.FIRST_WIN, Badge.TEN_K, Badge.HARD_WIN, Badge.FLAWLESS),
+            setOf(Badge.FIRST_RUN, Badge.FIRST_WIN, Badge.ESCAPE_5K, Badge.TEN_K, Badge.HARD_WIN, Badge.FLAWLESS),
             Achievements.unlocked(board, utc),
         )
 
         board.add(record(mode = GameMode.SURVIVAL, victory = false, durationMs = 11 * 60_000L, distance = 32_000.0, bags = 40), utc)
         for (i in 0L until 3L) board.add(record(d.plusDays(i), GameMode.DAILY), utc)
-        assertEquals(Badge.entries.toSet(), Achievements.unlocked(board, utc))
+        // « Sueurs froides » et « Plus vif que le lièvre » sont testés dans FeaturesTest
+        assertEquals(Badge.entries.toSet() - Badge.CLOSE_CALL - Badge.PACER_BEATEN, Achievements.unlocked(board, utc))
     }
 
     // ------------------------------------------------------------ Rangs

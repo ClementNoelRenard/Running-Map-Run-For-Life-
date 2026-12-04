@@ -29,6 +29,8 @@ enum class Badge {
     FIRST_RUN,
     /** Gagner une partie. */
     FIRST_WIN,
+    /** S'échapper (victoire) après avoir couru au moins 5 km. */
+    ESCAPE_5K,
     /** Courir 10 km en une seule partie. */
     TEN_K,
     /** Cumuler la distance d'un marathon. */
@@ -39,32 +41,44 @@ enum class Badge {
     HARD_WIN,
     /** Gagner sans être mordu. */
     FLAWLESS,
+    /** Gagner avec une seule vie restante. */
+    CLOSE_CALL,
     /** Tenir 10 minutes en mode survie. */
     SURVIVOR_10,
     /** Réussir le défi du jour 3 jours d'affilée. */
     DAILY_STREAK_3,
+    /** Finir devant le lièvre après au moins 3 km. */
+    PACER_BEATEN,
 }
 
 object Achievements {
+    const val ESCAPE_METERS = 5_000.0
     const val TEN_K_METERS = 10_000.0
     const val MARATHON_METERS = 42_195.0
     const val BAGS_GOAL = 50
     const val SURVIVOR_MS = 10 * 60 * 1000L
     const val STREAK_GOAL = 3
+    const val PACER_METERS = 3_000.0
 
     /** Badges mérités d'après l'historique (cumuls archivés compris). */
     fun unlocked(board: ScoreBoard, zone: ZoneId = ZoneId.systemDefault()): Set<Badge> {
         val records = board.records
+        val wins = records.filter { it.isZombieVictory }
         return buildSet {
             if (board.gamesPlayed > 0) add(Badge.FIRST_RUN)
             if (board.victories > 0) add(Badge.FIRST_WIN)
+            if (wins.any { it.distanceMeters >= ESCAPE_METERS }) add(Badge.ESCAPE_5K)
             if (records.any { it.distanceMeters >= TEN_K_METERS }) add(Badge.TEN_K)
             if (board.totalDistanceMeters >= MARATHON_METERS) add(Badge.MARATHON)
             if (board.totalBags >= BAGS_GOAL) add(Badge.BAGS_50)
-            if (records.any { it.victory && it.difficulty == Difficulty.HARD }) add(Badge.HARD_WIN)
-            if (records.any { it.victory && it.hits == 0 }) add(Badge.FLAWLESS)
+            if (wins.any { it.difficulty == Difficulty.HARD }) add(Badge.HARD_WIN)
+            if (wins.any { it.hits == 0 }) add(Badge.FLAWLESS)
+            if (wins.any { it.hits >= Tuning.START_LIVES - 1 }) add(Badge.CLOSE_CALL)
             if (records.any { it.mode == GameMode.SURVIVAL && it.durationMs >= SURVIVOR_MS }) add(Badge.SURVIVOR_10)
             if (board.longestDailyStreak(zone) >= STREAK_GOAL) add(Badge.DAILY_STREAK_3)
+            if (records.any { it.mode == GameMode.TRAINING && it.victory && it.distanceMeters >= PACER_METERS }) {
+                add(Badge.PACER_BEATEN)
+            }
         }
     }
 }

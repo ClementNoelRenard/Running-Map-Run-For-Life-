@@ -76,6 +76,7 @@ import com.example.zombie_map.game.GeoMath
 import com.example.zombie_map.game.Gpx
 import com.example.zombie_map.game.Item
 import com.example.zombie_map.game.LatLon
+import com.example.zombie_map.game.Period
 import com.example.zombie_map.game.Progression
 import com.example.zombie_map.game.Rank
 import com.example.zombie_map.game.ScoreBoard
@@ -89,16 +90,19 @@ import com.example.zombie_map.roads.RoadGraphStore
 import com.example.zombie_map.roads.RoadNetworkLoader
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.slider.Slider
 import org.maplibre.android.MapLibre
 import java.io.File
 import java.io.FileOutputStream
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -107,6 +111,7 @@ import kotlin.random.Random
  * Écran unique du jeu : menu, carte, HUD, pause et fin de partie.
  * Les règles sont dans [GameEngine], l'affichage de la carte dans [GameMap] ;
  * cette classe orchestre l'interface, le GPS et le cycle de vie.
+ * Pendant une partie, [GameService] la garde active écran éteint (« mode poche »).
  */
 class MainActivity : AppCompatActivity(), LocationListener {
 
@@ -136,6 +141,11 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private var lastRun: RunSummary? = null
     private var drawnTrailPoints = 0
     private var huntedCount = 0
+    /** La partie continue écran éteint (service au premier plan démarré). */
+    private var pocketMode = false
+    /** Écran visible : inutile de redessiner la carte quand il est éteint. */
+    private var screenVisible = false
+    private var lastPulseAt = 0L
 
     // Animations du HUD
     private var livesBlink: Animator? = null
@@ -160,6 +170,9 @@ class MainActivity : AppCompatActivity(), LocationListener {
     ) {
         if (hasFineLocation()) startLocationTracking() else toast(R.string.toast_permission_needed, long = true)
     }
+
+    /** Notification de partie en cours (Android 13+) : demandée une fois, facultative. */
+    private val notificationRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private val healthExporter = HealthConnectExporter(this) { message -> toast(message, long = true) }
 
@@ -229,25 +242,30 @@ class MainActivity : AppCompatActivity(), LocationListener {
     override fun onStart() {
         super.onStart()
         binding.map.onStart()
+        screenVisible = true
     }
 
     override fun onResume() {
         super.onResume()
         binding.map.onResume()
         if (hasFineLocation()) requestLocationUpdates()
-        if (!gameRunning) onMenuSettingsChanged() // le défi du jour a pu changer (minuit)
+        if (!gameRunning) onMenuSettingsChanged() // le défi du jour et le jour/nuit ont pu changer
     }
 
     override fun onPause() {
-        // Sans GPS en arrière-plan, la partie est mise en pause pour que les zombies
-        // n'avancent pas vers une position figée.
-        if (gameRunning && !isPaused) togglePause()
-        locationManager.removeUpdates(this)
+        if (gameRunning) {
+            // Mode poche : la partie continue. Sans lui (service refusé), on met en pause pour que
+            // les zombies n'avancent pas vers une position GPS figée.
+            if (!pocketMode && !isPaused) togglePause()
+        } else {
+            locationManager.removeUpdates(this)
+        }
         binding.map.onPause()
         super.onPause()
     }
 
     override fun onStop() {
+        screenVisible = false
         binding.map.onStop()
         super.onStop()
     }
@@ -270,6 +288,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
         livesBlink?.cancel()
         noisePulse?.cancel()
         locationManager.removeUpdates(this)
+        if (gameRunning) GameService.stop(this)
         binding.map.onDestroy()
         super.onDestroy()
     }
@@ -313,6 +332,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
             when (prefs.getString(PREF_MODE, null)) {
                 GameMode.SURVIVAL.name -> R.id.btnModeSurvival
                 GameMode.DAILY.name -> R.id.btnModeDaily
+                GameMode.TRAINING.name -> R.id.btnModeTraining
                 else -> R.id.btnModeClassic
             }
         )
@@ -325,11 +345,14 @@ class MainActivity : AppCompatActivity(), LocationListener {
         )
         binding.seekRadius.restoreValue(prefs.getFloat(PREF_RADIUS, binding.seekRadius.value))
         binding.seekObjectives.restoreValue(prefs.getFloat(PREF_BAGS, binding.seekObjectives.value))
+        binding.seekPace.restoreValue(prefs.getFloat(PREF_PACE, binding.seekPace.value))
 
         binding.toggleMode.addOnButtonCheckedListener { _, _, isChecked -> if (isChecked) onMenuSettingsChanged() }
         binding.toggleDifficulty.addOnButtonCheckedListener { _, _, isChecked -> if (isChecked) onMenuSettingsChanged() }
         binding.seekRadius.addOnChangeListener { _, _, _ -> onMenuSettingsChanged() }
         binding.seekObjectives.addOnChangeListener { _, _, _ -> onMenuSettingsChanged() }
+        binding.seekPace.addOnChangeListener { _, _, _ -> onMenuSettingsChanged() }
+        binding.seekPace.setLabelFormatter { Format.pace(it.toInt()) }
         onMenuSettingsChanged()
 
         binding.btnPlay.setOnClickListener { startGame() }
@@ -339,7 +362,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
     }
 
     /** Valeur enregistrée, recalée sur les crans du curseur (sinon le Slider plante). */
-    private fun com.google.android.material.slider.Slider.restoreValue(saved: Float) {
+    private fun Slider.restoreValue(saved: Float) {
         val steps = ((saved - valueFrom) / stepSize).roundToInt()
         value = (valueFrom + steps * stepSize).coerceIn(valueFrom, valueTo)
     }
@@ -347,8 +370,11 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private fun selectedMode() = when (binding.toggleMode.checkedButtonId) {
         R.id.btnModeSurvival -> GameMode.SURVIVAL
         R.id.btnModeDaily -> GameMode.DAILY
+        R.id.btnModeTraining -> GameMode.TRAINING
         else -> GameMode.CLASSIC
     }
+
+    private fun currentPeriod() = Period.atHour(LocalTime.now().hour)
 
     private fun onMenuSettingsChanged() {
         val mode = selectedMode()
@@ -357,12 +383,15 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 GameMode.CLASSIC -> R.string.mode_classic_hint
                 GameMode.SURVIVAL -> R.string.mode_survival_hint
                 GameMode.DAILY -> R.string.mode_daily_hint
+                GameMode.TRAINING -> R.string.mode_training_hint
             }
         )
         binding.dailySection.isVisible = mode == GameMode.DAILY
-        binding.difficultySection.isVisible = mode != GameMode.DAILY
-        binding.zoneSection.isVisible = mode != GameMode.DAILY
+        binding.trainingSection.isVisible = mode == GameMode.TRAINING
+        binding.difficultySection.isVisible = mode == GameMode.CLASSIC || mode == GameMode.SURVIVAL
+        binding.zoneSection.isVisible = mode == GameMode.CLASSIC || mode == GameMode.SURVIVAL
         binding.bagsSection.isVisible = mode == GameMode.CLASSIC
+        binding.lblPeriod.isVisible = mode.hasZombies
         if (mode == GameMode.DAILY) showDailyChallenge()
 
         val settings = readMenuSettings()
@@ -375,13 +404,23 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 Difficulty.HARD -> R.string.difficulty_hard_hint
             }
         )
+        binding.lblPace.text = getString(R.string.pace_value, Format.pace(settings.targetPaceSecPerKm))
+        binding.lblPaceHint.text = getString(
+            R.string.pace_hint, 3600.0 / settings.targetPaceSecPerKm, Tuning.PACER_HEAD_START_S.toInt(),
+        )
+        val night = settings.period == Period.NIGHT
+        binding.lblPeriod.setText(if (night) R.string.period_night else R.string.period_day)
+        binding.lblPeriod.setStartIcon(if (night) R.drawable.ic_moon else R.drawable.ic_sun, color(R.color.loot), sizeDp = 20)
+
         updateMenuRecord()
         updateRank()
+        updateWeekly()
         prefs.edit {
             putString(PREF_MODE, mode.name)
             putString(PREF_DIFFICULTY, selectedDifficulty().name)
             putFloat(PREF_RADIUS, binding.seekRadius.value)
             putFloat(PREF_BAGS, binding.seekObjectives.value)
+            putFloat(PREF_PACE, binding.seekPace.value)
         }
     }
 
@@ -405,23 +444,28 @@ class MainActivity : AppCompatActivity(), LocationListener {
     }
 
     private fun readMenuSettings(): GameSettings = when (val mode = selectedMode()) {
-        GameMode.DAILY -> DailyChallenge.forDate(LocalDate.now()).settings
+        GameMode.DAILY -> DailyChallenge.forDate(LocalDate.now()).settings.copy(period = currentPeriod())
         else -> GameSettings(
             difficulty = selectedDifficulty(),
             gameRadiusMeters = binding.seekRadius.value.toDouble(),
             objectiveCount = binding.seekObjectives.value.toInt(),
             mode = mode,
+            period = currentPeriod(),
+            targetPaceSecPerKm = binding.seekPace.value.toInt(),
         )
     }
 
     private fun setupHud() {
         binding.btnPause.setOnClickListener { togglePause() }
         binding.btnResume.setOnClickListener { togglePause() }
-        binding.btnAbandon.setOnClickListener { endGame(EndReason.ABANDONED) }
+        binding.slideStop.onConfirmed = { endGame(EndReason.ABANDONED) }
         binding.btnRecenter.setOnClickListener { gameMap.follow() }
         binding.btnView3d.setOnClickListener { setView3D(!gameMap.is3D) }
         binding.btnLure.setOnClickListener { useItem(Item.LURE) }
         binding.btnAdrenaline.setOnClickListener { useItem(Item.ADRENALINE) }
+        binding.btnGlue.setOnClickListener { useItem(Item.GLUE) }
+        binding.btnShove.setOnClickListener { shove() }
+        binding.btnShoot.setOnClickListener { shoot() }
         binding.txtHunted.setStartIcon(R.drawable.ic_skull, color(R.color.ink))
         binding.resultRecord.setStartIcon(R.drawable.ic_trophy, color(R.color.loot))
         binding.resultBadges.setStartIcon(R.drawable.ic_trophy, color(R.color.toxic))
@@ -452,6 +496,15 @@ class MainActivity : AppCompatActivity(), LocationListener {
         permissionRequest.launch(
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         )
+    }
+
+    /** Une seule fois : la notification permet de revenir à la partie quand l'écran est éteint. */
+    private fun requestNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (prefs.getBoolean(PREF_NOTIF_ASKED, false)) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        prefs.edit { putBoolean(PREF_NOTIF_ASKED, true) }
+        notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun startLocationTracking() {
@@ -546,10 +599,17 @@ class MainActivity : AppCompatActivity(), LocationListener {
         pendingStart = start
         pendingSettings = settings
         pendingSeed = if (settings.mode == GameMode.DAILY) DailyChallenge.forDate(LocalDate.now()).seed else null
+        requestNotificationPermissionOnce()
 
         // Carte de la zone pour le hors-ligne (en tâche de fond, sans bloquer)
         gameMap.retryOnlineStyleIfNeeded()
         offlineMaps.ensureArea(start, (settings.gameRadiusMeters + OFFLINE_MAP_MARGIN_M).coerceIn(OFFLINE_MAP_MIN_RADIUS_M, OFFLINE_MAP_MAX_RADIUS_M))
+
+        // Mode lièvre : pas de zombies, donc pas besoin du plan des rues
+        if (!settings.mode.hasZombies) {
+            launchGame(start, settings, roads = null)
+            return
+        }
 
         // Plan des rues : depuis le cache (hors ligne) ou téléchargé, en arrière-plan
         binding.loadingOverlay.isVisible = true
@@ -592,8 +652,11 @@ class MainActivity : AppCompatActivity(), LocationListener {
         isPaused = false
         gameRunning = true
         huntedCount = 0
+        lastPulseAt = 0L
         binding.txtHunted.isVisible = false
         binding.txtEffects.isVisible = false
+        binding.targetPill.isVisible = false
+        setupHudForMode(settings.mode)
         updateHud()
         updateSpeedHud()
         binding.txtTimer.text = Format.duration(0L)
@@ -604,21 +667,40 @@ class MainActivity : AppCompatActivity(), LocationListener {
         binding.pauseOverlay.isVisible = false
         binding.gameUIContainer.isVisible = true
         backCallback.isEnabled = true
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // le GPS doit rester actif
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         handler.removeCallbacks(gameLoop)
         handler.post(gameLoop)
-        // Plan chargé pendant que le joueur était sur une autre appli : on démarre en pause
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) togglePause()
+        // Mode poche : la partie continue écran éteint. Plan chargé pendant que le joueur était sur
+        // une autre appli : on démarre en pause (le service démarrera à la reprise).
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) pocketMode = GameService.start(this)
+        else togglePause()
 
-        val mode = when {
-            ready == null -> R.string.mode_straight
-            ready.fromCache -> R.string.mode_roads_offline
-            else -> R.string.mode_roads
+        when (settings.mode) {
+            GameMode.TRAINING -> showBanner(
+                getString(R.string.banner_training_start, Format.pace(settings.targetPaceSecPerKm)), R.color.loot,
+            )
+            else -> {
+                val roadsInfo = when {
+                    ready == null -> R.string.mode_straight
+                    ready.fromCache -> R.string.mode_roads_offline
+                    else -> R.string.mode_roads
+                }
+                val headline = if (settings.mode == GameMode.SURVIVAL) getString(R.string.banner_survival_start)
+                else getString(R.string.toast_game_start, settings.objectiveCount)
+                showBanner(headline, R.color.loot, subtitle = getString(roadsInfo))
+            }
         }
-        val headline = if (settings.mode == GameMode.SURVIVAL) getString(R.string.banner_survival_start)
-        else getString(R.string.toast_game_start, settings.objectiveCount)
-        showBanner(headline, R.color.loot, subtitle = getString(mode))
+    }
+
+    /** Le bas de l'écran change en mode lièvre : pas de vies, l'écart avec le lièvre à la place des sacs. */
+    private fun setupHudForMode(mode: GameMode) {
+        val training = mode == GameMode.TRAINING
+        binding.livesColumn.isVisible = !training
+        binding.lblObjectivesCaption.setText(if (training) R.string.caption_pacer else R.string.caption_bags)
+        binding.txtObjectives.setStartIcon(
+            if (training) R.drawable.ic_pacer else R.drawable.ic_bag, color(R.color.loot), sizeDp = 22,
+        )
     }
 
     private val gameLoop = object : Runnable {
@@ -629,25 +711,61 @@ class MainActivity : AppCompatActivity(), LocationListener {
             val dtMs = now - lastTickAt
             lastTickAt = now
             elapsedMs += dtMs
-            binding.txtTimer.text = Format.duration(elapsedMs)
 
             val game = engine
             val player = playerPosition()
             if (game != null && player != null) { // sans aucune position on attend, sans arrêter la boucle
                 // dt plafonné : après un ralentissement, les zombies ne se « téléportent » pas
                 val events = game.tick(player, playerSpeedKmh, minOf(dtMs, MAX_TICK_MS) / 1000.0, System.currentTimeMillis())
-                if (game.track.points.size != drawnTrailPoints) {
-                    drawnTrailPoints = game.track.points.size
-                    gameMap.updateTrail(game.track.points)
-                }
-                gameMap.updateZombies(game.zombies)
-                updateHunted(game.zombies.count { it.state == ZombieState.CHASING })
-                updateEffectsHud(game)
+                proximityHaptics(game)
+                // Écran éteint : on ne redessine rien, seuls le jeu et les vibrations continuent
+                if (screenVisible) render(game, player)
                 events.forEach { onGameEvent(game, it) }
             }
 
             if (gameRunning && !isPaused) handler.postDelayed(this, TICK_MS)
         }
+    }
+
+    private fun render(game: GameEngine, player: LatLon) {
+        binding.txtTimer.text = Format.duration(elapsedMs)
+        if (game.track.points.size != drawnTrailPoints) {
+            drawnTrailPoints = game.track.points.size
+            gameMap.updateTrail(game.track.points)
+        }
+        if (game.settings.mode == GameMode.TRAINING) {
+            gameMap.setPacer(game.pacerPosition)
+            updateHud()
+        } else {
+            gameMap.updateZombies(game.zombies)
+            updateHunted(game.zombies.count { it.state == ZombieState.CHASING })
+            updateActionButtons(game, player)
+        }
+        updateTargetHud(game, player)
+        updateEffectsHud(game)
+    }
+
+    /** Flèche et distance vers l'objectif du moment : extraction ouverte, sinon le sac le plus proche. */
+    private fun updateTargetHud(game: GameEngine, player: LatLon) {
+        val exit = game.extraction?.takeIf { game.extractionUnlocked }
+        val target = exit ?: game.remainingObjectives.minByOrNull { GeoMath.distanceMeters(player, it.position) }?.position
+        binding.targetPill.isVisible = target != null
+        if (target == null) return
+        val distance = Format.distance(GeoMath.distanceMeters(player, target))
+        binding.txtTarget.text = getString(
+            when {
+                exit != null -> R.string.target_exit
+                game.settings.mode == GameMode.SURVIVAL -> R.string.target_supply
+                else -> R.string.target_bag
+            },
+            distance,
+        )
+        val accent = color(if (exit != null) R.color.toxic else R.color.loot)
+        binding.txtTarget.setTextColor(accent)
+        binding.targetArrow.imageTintList = ColorStateList.valueOf(accent)
+        // Direction par rapport au haut de l'écran (la carte peut tourner en vue 3D)
+        val bearing = Math.toDegrees(GeoMath.bearingRad(player, target)) - gameMap.cameraBearing
+        binding.targetArrow.rotation = bearing.toFloat()
     }
 
     private fun onGameEvent(game: GameEngine, event: GameEvent) {
@@ -657,11 +775,21 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 vibrate(100)
                 updateHud()
             }
+            is GameEvent.ObjectiveSpawned -> {
+                gameMap.setObjectives(game.remainingObjectives.map { it.position })
+                showBanner(getString(R.string.banner_bag_spawned), R.color.loot)
+            }
             is GameEvent.ItemFound -> {
                 showBanner(getString(itemFoundText(event.item)), R.color.toxic)
                 vibrate(150)
                 updateHud()
             }
+            is GameEvent.BonusSpotted -> {
+                gameMap.setBonuses(game.bonuses.map { it.position })
+                showBanner(getString(R.string.banner_bonus_spotted), R.color.bonus, subtitle = getString(R.string.banner_bonus_spotted_sub))
+                vibratePattern(BONUS_PATTERN)
+            }
+            is GameEvent.BonusCollected, is GameEvent.BonusExpired -> gameMap.setBonuses(game.bonuses.map { it.position })
             GameEvent.ExtractionUnlocked -> {
                 game.extraction?.let { gameMap.setExtraction(it, open = true) }
                 vibrate(1000)
@@ -682,10 +810,19 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 showBanner(getString(R.string.banner_lure_over), R.color.ink_muted)
                 updateHud()
             }
+            GameEvent.GlueExpired -> {
+                gameMap.setGlue(null)
+                showBanner(getString(R.string.banner_glue_over), R.color.ink_muted)
+                updateHud()
+            }
             GameEvent.AdrenalineExpired -> {
                 showBanner(getString(R.string.banner_adrenaline_over), R.color.ink_muted)
                 updateHud()
                 updateSpeedHud()
+            }
+            GameEvent.ShoveReady -> {
+                vibrate(120)
+                showBanner(getString(R.string.banner_shove_ready), R.color.toxic)
             }
             is GameEvent.WaveIncoming -> {
                 vibrate(300)
@@ -694,6 +831,14 @@ class MainActivity : AppCompatActivity(), LocationListener {
             is GameEvent.SupplyDropped -> {
                 gameMap.setObjectives(game.remainingObjectives.map { it.position })
                 showBanner(getString(R.string.banner_supply), R.color.loot)
+            }
+            GameEvent.PacerPassedYou -> {
+                vibrate(600)
+                showBanner(getString(R.string.banner_pacer_passed), R.color.blood)
+            }
+            GameEvent.YouPassedPacer -> {
+                vibrate(150)
+                showBanner(getString(R.string.banner_pacer_retaken), R.color.toxic)
             }
             GameEvent.Victory -> endGame(EndReason.VICTORY)
             GameEvent.Defeat -> endGame(EndReason.DEAD)
@@ -711,12 +856,40 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 gameMap.setLure(game.lure?.position)
                 showBanner(getString(R.string.banner_lure_placed), R.color.toxic)
             }
+            Item.GLUE -> {
+                gameMap.setGlue(game.glue?.position)
+                showBanner(getString(R.string.banner_glue_placed), R.color.glue)
+            }
             Item.ADRENALINE -> showBanner(getString(R.string.banner_adrenaline), R.color.toxic)
-            Item.EXTRA_LIFE -> Unit
+            Item.EXTRA_LIFE, Item.AMMO -> Unit
         }
         updateHud()
         updateSpeedHud()
         updateEffectsHud(game)
+    }
+
+    private fun shove() {
+        val game = engine ?: return
+        val player = playerPosition() ?: return
+        val count = game.shove(player)
+        if (count == 0) {
+            showBanner(getString(R.string.banner_shove_empty), R.color.ink_muted)
+            return
+        }
+        vibrate(250)
+        showBanner(resources.getQuantityString(R.plurals.banner_shoved, count, count), R.color.toxic)
+        gameMap.updateZombies(game.zombies)
+        updateActionButtons(game, player)
+    }
+
+    private fun shoot() {
+        val game = engine ?: return
+        val player = playerPosition() ?: return
+        game.shoot(player) ?: return
+        vibrate(120)
+        showBanner(getString(R.string.banner_shot), R.color.blood)
+        gameMap.updateZombies(game.zombies)
+        updateActionButtons(game, player)
     }
 
     private fun togglePause() {
@@ -725,8 +898,10 @@ class MainActivity : AppCompatActivity(), LocationListener {
         binding.pauseOverlay.isVisible = isPaused
         handler.removeCallbacks(gameLoop) // jamais deux boucles en parallèle
         if (isPaused) {
+            binding.slideStop.reset()
             setNoiseVignette(false)
         } else {
+            if (!pocketMode) pocketMode = GameService.start(this)
             lastTickAt = SystemClock.elapsedRealtime() // la durée de la pause ne compte pas
             updateSpeedHud()
             handler.post(gameLoop)
@@ -741,10 +916,15 @@ class MainActivity : AppCompatActivity(), LocationListener {
         livesBlink?.cancel()
         setNoiseVignette(false)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        GameService.stop(this)
+        pocketMode = false
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) locationManager.removeUpdates(this)
 
+        val training = game.settings.mode == GameMode.TRAINING
         val record = GameRecord(
             timestampMs = System.currentTimeMillis(),
-            victory = reason == EndReason.VICTORY,
+            // Mode lièvre : réussi si on finit devant lui
+            victory = if (training) game.pacerGapMeters >= 0 && game.track.distanceMeters > 0 else reason == EndReason.VICTORY,
             durationMs = elapsedMs,
             distanceMeters = game.track.distanceMeters,
             bags = game.score,
@@ -753,6 +933,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
             radiusMeters = game.settings.gameRadiusMeters.toInt(),
             mode = game.settings.mode,
             hits = game.hits,
+            paceSecPerKm = if (training) game.settings.targetPaceSecPerKm else 0,
         )
         val badgesBefore = scoreRepository.loadBadges() + Achievements.unlocked(scoreBoard)
         val isNewRecord = scoreBoard.add(record)
@@ -775,10 +956,12 @@ class MainActivity : AppCompatActivity(), LocationListener {
     // ------------------------------------------------------------------ Fin de partie
 
     private fun showResult(game: GameEngine, reason: EndReason, record: GameRecord, isNewRecord: Boolean, newBadges: Set<Badge>) {
-        val (title, titleColor) = when (reason) {
-            EndReason.VICTORY -> R.string.result_victory to R.color.toxic
-            EndReason.DEAD -> R.string.result_defeat to R.color.blood
-            EndReason.ABANDONED -> R.string.result_abandon to R.color.ink_muted
+        val (title, titleColor) = when {
+            record.mode == GameMode.TRAINING ->
+                if (record.victory) R.string.result_pacer_win to R.color.toxic else R.string.result_pacer_lose to R.color.loot
+            reason == EndReason.VICTORY -> R.string.result_victory to R.color.toxic
+            reason == EndReason.DEAD -> R.string.result_defeat to R.color.blood
+            else -> R.string.result_abandon to R.color.ink_muted
         }
         binding.resultTitle.setText(title)
         binding.resultTitle.setTextColor(color(titleColor))
@@ -790,12 +973,21 @@ class MainActivity : AppCompatActivity(), LocationListener {
         )
         binding.resultTime.text = Format.duration(record.durationMs)
         binding.resultDistance.text = Format.distance(record.distanceMeters)
-        binding.resultBags.text = if (record.mode == GameMode.SURVIVAL) formatInt(record.bags)
-        else getString(R.string.result_bags, record.bags, record.totalBags)
+
+        // Troisième case : sacs, ou allure moyenne en mode lièvre
+        val training = record.mode == GameMode.TRAINING
+        binding.resultBagsIcon.setImageResource(if (training) R.drawable.ic_pacer else R.drawable.ic_bag)
+        binding.resultBagsCaption.setText(if (training) R.string.caption_avg_pace else R.string.caption_bags)
+        binding.resultBags.text = when (record.mode) {
+            GameMode.TRAINING -> Format.averagePace(record.durationMs, record.distanceMeters) ?: "–"
+            GameMode.SURVIVAL -> formatInt(record.bags)
+            else -> getString(R.string.result_bags, record.bags, record.totalBags)
+        }
         binding.resultSettings.text = when (record.mode) {
             GameMode.CLASSIC -> getString(R.string.result_settings, difficultyLabel(record.difficulty), record.radiusMeters)
             GameMode.SURVIVAL -> getString(R.string.result_settings_survival, difficultyLabel(record.difficulty))
             GameMode.DAILY -> getString(R.string.result_settings_daily, difficultyLabel(record.difficulty))
+            GameMode.TRAINING -> getString(R.string.result_settings_training, Format.pace(record.paceSecPerKm))
         }
 
         binding.gameUIContainer.isVisible = false
@@ -803,10 +995,11 @@ class MainActivity : AppCompatActivity(), LocationListener {
         binding.pauseOverlay.isVisible = false
         binding.resultContainer.isVisible = true
         backCallback.isEnabled = true
-        gameMap.setLure(null)
+        gameMap.clearEffects()
 
         // Carte : vue du dessus cadrée sur le parcours, au-dessus de la carte de résultat
         val track = game.track.points.toList()
+        gameMap.updateTrail(track)
         binding.resultContainer.doOnLayout {
             gameMap.showResult(track, binding.resultCard.height + binding.resultButtons.height)
         }
@@ -824,8 +1017,16 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
     private fun updateHud() {
         val game = engine ?: return
-        binding.txtObjectives.text = if (game.settings.mode == GameMode.SURVIVAL) formatInt(game.score)
-        else getString(R.string.hud_objectives, game.score, game.objectiveTotal)
+        if (game.settings.mode == GameMode.TRAINING) {
+            val gap = game.pacerGapMeters
+            binding.txtObjectives.setTextColor(color(if (gap >= 0) R.color.toxic else R.color.blood))
+            binding.txtObjectives.text =
+                getString(if (gap >= 0) R.string.hud_gap_ahead else R.string.hud_gap_behind, Format.distance(abs(gap)))
+        } else {
+            binding.txtObjectives.setTextColor(color(R.color.ink))
+            binding.txtObjectives.text = if (game.settings.mode == GameMode.SURVIVAL) formatInt(game.score)
+            else getString(R.string.hud_objectives, game.score, game.objectiveTotal)
+        }
         listOf(binding.heart1, binding.heart2, binding.heart3).forEachIndexed { index, heart ->
             heart.alpha = if (game.lives > index) 1f else 0.18f // cœur perdu : en filigrane
         }
@@ -837,12 +1038,35 @@ class MainActivity : AppCompatActivity(), LocationListener {
         binding.btnAdrenaline.isVisible = shots > 0
         binding.btnAdrenaline.text = getString(R.string.item_count, shots)
         binding.btnAdrenaline.isEnabled = !game.isSilenced
+        val glue = game.itemCount(Item.GLUE)
+        binding.btnGlue.isVisible = glue > 0
+        binding.btnGlue.text = getString(R.string.item_count, glue)
+        binding.btnGlue.isEnabled = game.glue == null
+        playerPosition()?.let { updateActionButtons(game, it) }
+    }
+
+    /** Poussée (énergie) et tir (actif seulement avec un zombie à portée), mis à jour à chaque image. */
+    private fun updateActionButtons(game: GameEngine, player: LatLon) {
+        val zombies = game.settings.mode.hasZombies
+        binding.btnShove.isVisible = zombies
+        if (zombies) {
+            binding.btnShove.isEnabled = game.canShove
+            binding.btnShove.text = if (game.canShove) getString(R.string.shove_ready)
+            else getString(R.string.shove_charging, (game.energy * 100).toInt())
+        }
+        val ammo = game.itemCount(Item.AMMO)
+        binding.btnShoot.isVisible = zombies && ammo > 0
+        if (ammo > 0) {
+            binding.btnShoot.text = getString(R.string.item_count, ammo)
+            binding.btnShoot.isEnabled = game.shootTarget(player) != null
+        }
     }
 
     /** Pastille des effets en cours, avec le temps restant. */
     private fun updateEffectsHud(game: GameEngine) {
         val parts = buildList {
             game.lure?.let { add(getString(R.string.effect_lure, ceil(it.remainingSeconds).toInt())) }
+            game.glue?.let { add(getString(R.string.effect_glue, ceil(it.remainingSeconds).toInt())) }
             if (game.isSilenced) add(getString(R.string.effect_adrenaline, ceil(game.adrenalineSeconds).toInt()))
         }
         binding.txtEffects.isVisible = parts.isNotEmpty()
@@ -851,10 +1075,23 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
     /** Vitesse, état « silencieux / bruyant » et bords rouges quand le joueur fait du bruit. */
     private fun updateSpeedHud() {
-        val silenced = engine?.isSilenced == true && gameRunning
+        val game = engine
+        binding.txtSpeed.text = getString(R.string.hud_speed, playerSpeedKmh)
+        if (game != null && game.settings.mode == GameMode.TRAINING) {
+            // Mode lièvre : pas de bruit, on rappelle l'allure visée
+            binding.txtSpeed.setTextColor(color(R.color.ink))
+            binding.txtNoise.apply {
+                text = getString(R.string.hud_target_pace, Format.pace(game.settings.targetPaceSecPerKm))
+                setTextColor(color(R.color.loot))
+                backgroundTintList = ColorStateList.valueOf(color(R.color.loot_soft))
+                setStartIcon(R.drawable.ic_pacer, color(R.color.loot))
+            }
+            setNoiseVignette(false)
+            return
+        }
+        val silenced = game?.isSilenced == true && gameRunning
         val loud = playerSpeedKmh > Tuning.NOISE_THRESHOLD_KMH && !silenced
         val accent = color(if (loud) R.color.blood else R.color.toxic)
-        binding.txtSpeed.text = getString(R.string.hud_speed, playerSpeedKmh)
         binding.txtSpeed.setTextColor(if (loud) accent else color(R.color.ink))
         binding.txtNoise.apply {
             setText(
@@ -903,6 +1140,25 @@ class MainActivity : AppCompatActivity(), LocationListener {
         if (count > 0) binding.txtHunted.text = resources.getQuantityString(R.plurals.hud_hunted, count, count)
     }
 
+    /**
+     * Vibrations de proximité (utiles téléphone en poche) : plus le zombie en chasse le plus proche
+     * est près, plus les impulsions sont rapprochées et fortes. Mode lièvre : quand il te talonne.
+     */
+    private fun proximityHaptics(game: GameEngine) {
+        val distance = if (game.settings.mode == GameMode.TRAINING) {
+            game.pacerGapMeters.takeIf { it >= 0 } ?: return
+        } else {
+            game.nearestHunterMeters
+        }
+        if (distance > HAPTIC_RANGE_M) return
+        val far = ((distance - HAPTIC_CLOSE_M) / (HAPTIC_RANGE_M - HAPTIC_CLOSE_M)).coerceIn(0.0, 1.0) // 0 = tout près
+        val interval = (HAPTIC_MIN_INTERVAL_MS + far * (HAPTIC_MAX_INTERVAL_MS - HAPTIC_MIN_INTERVAL_MS)).toLong()
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastPulseAt < interval) return
+        lastPulseAt = now
+        vibrate((40 + (1 - far) * 60).toLong(), amplitude = (255 - far * 175).toInt())
+    }
+
     /** Annonce au centre du HUD (avec une ligne d'explication facultative), qui disparaît d'elle-même. */
     private fun showBanner(text: String, @ColorRes accent: Int, subtitle: String? = null) {
         val banner = binding.txtBanner
@@ -941,6 +1197,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
     private fun updateMenuRecord() {
         val settings = readMenuSettings()
+        binding.lblMenuRecord.isVisible = settings.mode != GameMode.TRAINING
         binding.lblMenuRecord.text = when (settings.mode) {
             GameMode.CLASSIC -> {
                 val best = scoreBoard.best(settings.difficulty, settings.gameRadiusMeters.toInt(), settings.objectiveCount)
@@ -957,6 +1214,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 if (best == null) getString(R.string.menu_daily_no_record)
                 else getString(R.string.menu_daily_record, Format.duration(best.durationMs), Format.distance(best.distanceMeters))
             }
+            GameMode.TRAINING -> ""
         }
     }
 
@@ -965,6 +1223,15 @@ class MainActivity : AppCompatActivity(), LocationListener {
         binding.lblRank.text = getString(
             R.string.rank_line, getString(rankName(Progression.status(totalKm).rank)), Format.distance(scoreBoard.totalDistanceMeters),
         )
+    }
+
+    private fun weeklyGoalKm() = prefs.getInt(PREF_WEEKLY_GOAL, DEFAULT_WEEKLY_GOAL_KM)
+
+    private fun updateWeekly() {
+        val goal = weeklyGoalKm()
+        val done = scoreBoard.weekDistanceMeters(LocalDate.now())
+        binding.lblWeekly.text = if (done >= goal * 1000.0) getString(R.string.weekly_done, Format.distance(done))
+        else getString(R.string.weekly_line, Format.distance(done), goal)
     }
 
     private fun showScoresSheet() {
@@ -978,6 +1245,21 @@ class MainActivity : AppCompatActivity(), LocationListener {
         sheet.rankNext.text = status.next?.let {
             getString(R.string.rank_next, Format.distance(status.kmToNext * 1000), getString(rankName(it)))
         } ?: getString(R.string.rank_top)
+
+        // Objectif de la semaine (réglable ici)
+        val weekDone = board.weekDistanceMeters(LocalDate.now())
+        fun showWeekly(goal: Int) {
+            sheet.weeklyGoal.text = getString(R.string.weekly_goal_value, goal)
+            sheet.weeklyProgress.progress = (weekDone / (goal * 1000.0) * 1000).toInt().coerceAtMost(1000)
+            sheet.weeklyText.text = getString(R.string.weekly_progress, Format.distance(weekDone), goal)
+        }
+        sheet.weeklySlider.restoreValue(weeklyGoalKm().toFloat())
+        showWeekly(weeklyGoalKm())
+        sheet.weeklySlider.addOnChangeListener { _, value, _ ->
+            prefs.edit { putInt(PREF_WEEKLY_GOAL, value.toInt()) }
+            showWeekly(value.toInt())
+            updateWeekly()
+        }
 
         sheet.statGames.text = formatInt(board.gamesPlayed)
         sheet.statWins.text = formatInt(board.victories)
@@ -1052,25 +1334,35 @@ class MainActivity : AppCompatActivity(), LocationListener {
         for (r in recent) {
             addScoreRow(
                 sheet.recentList,
-                icon = if (r.victory) R.drawable.ic_flag else R.drawable.ic_skull,
-                tint = if (r.victory) R.color.toxic else R.color.blood,
-                title = dateFormat.format(Date(r.timestampMs)),
-                subtitle = if (r.mode == GameMode.SURVIVAL) {
-                    // En survie les ravitaillements tombent sans fin : seul le nombre ramassé compte
-                    resources.getQuantityString(
-                        R.plurals.scores_recent_survival, r.bags, modeLabel(r), r.bags, Format.distance(r.distanceMeters),
-                    )
-                } else {
-                    getString(
-                        R.string.scores_recent_subtitle,
-                        modeLabel(r), formatRadius(r.radiusMeters),
-                        r.bags, r.totalBags, Format.distance(r.distanceMeters),
-                    )
+                icon = when {
+                    r.mode == GameMode.TRAINING -> R.drawable.ic_pacer
+                    r.victory -> R.drawable.ic_flag
+                    else -> R.drawable.ic_skull
                 },
+                tint = when {
+                    r.mode == GameMode.TRAINING -> if (r.victory) R.color.toxic else R.color.loot
+                    r.victory -> R.color.toxic
+                    else -> R.color.blood
+                },
+                title = dateFormat.format(Date(r.timestampMs)),
+                subtitle = recentSubtitle(r),
                 value = Format.duration(r.durationMs),
             )
         }
         showSheet(sheet.root)
+    }
+
+    private fun recentSubtitle(r: GameRecord): String = when (r.mode) {
+        // En survie les ravitaillements tombent sans fin : seul le nombre ramassé compte
+        GameMode.SURVIVAL -> resources.getQuantityString(
+            R.plurals.scores_recent_survival, r.bags, modeLabel(r), r.bags, Format.distance(r.distanceMeters),
+        )
+        GameMode.TRAINING -> getString(R.string.scores_recent_training, Format.pace(r.paceSecPerKm), Format.distance(r.distanceMeters))
+        else -> getString(
+            R.string.scores_recent_subtitle,
+            modeLabel(r), formatRadius(r.radiusMeters),
+            r.bags, r.totalBags, Format.distance(r.distanceMeters),
+        )
     }
 
     private fun addScoreRow(
@@ -1112,13 +1404,16 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private fun badgeInfo(badge: Badge) = when (badge) {
         Badge.FIRST_RUN -> BadgeInfo(R.string.badge_first_run, R.string.badge_first_run_body, R.drawable.ic_run, R.color.toxic)
         Badge.FIRST_WIN -> BadgeInfo(R.string.badge_first_win, R.string.badge_first_win_body, R.drawable.ic_flag, R.color.toxic)
+        Badge.ESCAPE_5K -> BadgeInfo(R.string.badge_escape, R.string.badge_escape_body, R.drawable.ic_flag, R.color.loot)
         Badge.TEN_K -> BadgeInfo(R.string.badge_ten_k, R.string.badge_ten_k_body, R.drawable.ic_run, R.color.loot)
         Badge.MARATHON -> BadgeInfo(R.string.badge_marathon, R.string.badge_marathon_body, R.drawable.ic_trophy, R.color.loot)
         Badge.BAGS_50 -> BadgeInfo(R.string.badge_bags, R.string.badge_bags_body, R.drawable.ic_bag, R.color.loot)
         Badge.HARD_WIN -> BadgeInfo(R.string.badge_hard_win, R.string.badge_hard_win_body, R.drawable.ic_bolt, R.color.blood)
         Badge.FLAWLESS -> BadgeInfo(R.string.badge_flawless, R.string.badge_flawless_body, R.drawable.ic_heart, R.color.blood)
+        Badge.CLOSE_CALL -> BadgeInfo(R.string.badge_close_call, R.string.badge_close_call_body, R.drawable.ic_heart_plus, R.color.blood)
         Badge.SURVIVOR_10 -> BadgeInfo(R.string.badge_survivor, R.string.badge_survivor_body, R.drawable.ic_skull, R.color.zombie_screamer)
         Badge.DAILY_STREAK_3 -> BadgeInfo(R.string.badge_streak, R.string.badge_streak_body, R.drawable.ic_calendar, R.color.toxic)
+        Badge.PACER_BEATEN -> BadgeInfo(R.string.badge_pacer, R.string.badge_pacer_body, R.drawable.ic_pacer, R.color.loot)
     }
 
     @StringRes
@@ -1136,6 +1431,8 @@ class MainActivity : AppCompatActivity(), LocationListener {
         Item.LURE -> R.string.item_found_lure
         Item.ADRENALINE -> R.string.item_found_adrenaline
         Item.EXTRA_LIFE -> R.string.item_found_life
+        Item.AMMO -> R.string.item_found_ammo
+        Item.GLUE -> R.string.item_found_glue
     }
 
     private fun difficultyLabel(difficulty: Difficulty) = getString(
@@ -1146,11 +1443,12 @@ class MainActivity : AppCompatActivity(), LocationListener {
         }
     )
 
-    /** « Moyens », « Survie · Moyens » ou « Défi · Moyens ». */
+    /** « Moyens », « Survie · Moyens », « Défi · Moyens » ou « Lièvre · 6:00 ». */
     private fun modeLabel(record: GameRecord) = when (record.mode) {
         GameMode.CLASSIC -> difficultyLabel(record.difficulty)
         GameMode.SURVIVAL -> getString(R.string.mode_survival) + " · " + difficultyLabel(record.difficulty)
         GameMode.DAILY -> getString(R.string.mode_daily) + " · " + difficultyLabel(record.difficulty)
+        GameMode.TRAINING -> getString(R.string.mode_training) + " · " + Format.pace(record.paceSecPerKm)
     }
 
     // ------------------------------------------------------------------ Partage et export
@@ -1183,10 +1481,15 @@ class MainActivity : AppCompatActivity(), LocationListener {
         return image
     }
 
-    private fun shareText(record: GameRecord) = if (record.victory) {
-        getString(R.string.share_text_victory, record.bags, Format.distance(record.distanceMeters), Format.duration(record.durationMs))
-    } else {
-        getString(R.string.share_text_defeat, Format.duration(record.durationMs), Format.distance(record.distanceMeters))
+    private fun shareText(record: GameRecord) = when {
+        record.mode == GameMode.TRAINING -> getString(
+            R.string.share_text_training, Format.distance(record.distanceMeters), Format.duration(record.durationMs),
+            Format.averagePace(record.durationMs, record.distanceMeters) ?: "–",
+        )
+        record.victory -> getString(
+            R.string.share_text_victory, record.bags, Format.distance(record.distanceMeters), Format.duration(record.durationMs),
+        )
+        else -> getString(R.string.share_text_defeat, Format.duration(record.durationMs), Format.distance(record.distanceMeters))
     }
 
     private fun shareImage(image: Bitmap, text: String) {
@@ -1269,10 +1572,18 @@ class MainActivity : AppCompatActivity(), LocationListener {
             getSystemService(VIBRATOR_SERVICE) as Vibrator
         }
 
-    private fun vibrate(durationMs: Long) {
-        if (vibrator.hasVibrator()) {
-            vibrator.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+    private fun vibrate(durationMs: Long, amplitude: Int = VibrationEffect.DEFAULT_AMPLITUDE) {
+        if (!vibrator.hasVibrator()) return
+        val level = if (vibrator.hasAmplitudeControl() && amplitude != VibrationEffect.DEFAULT_AMPLITUDE) {
+            amplitude.coerceIn(1, 255)
+        } else {
+            VibrationEffect.DEFAULT_AMPLITUDE
         }
+        vibrator.vibrate(VibrationEffect.createOneShot(durationMs, level))
+    }
+
+    private fun vibratePattern(timings: LongArray) {
+        if (vibrator.hasVibrator()) vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
     }
 
     private fun toast(@StringRes text: Int, long: Boolean = false) {
@@ -1292,6 +1603,10 @@ class MainActivity : AppCompatActivity(), LocationListener {
         const val PREF_DIFFICULTY = "difficulty"
         const val PREF_RADIUS = "radius"
         const val PREF_BAGS = "bags"
+        const val PREF_PACE = "pace"
+        const val PREF_WEEKLY_GOAL = "weekly_goal_km"
+        const val PREF_NOTIF_ASKED = "notif_asked"
+        const val DEFAULT_WEEKLY_GOAL_KM = 10
         /** Une position plus vieille n'est pas utilisée pour démarrer une partie. */
         const val FRESH_LOCATION_MS = 60_000L
         /** Après un fix GPS, les positions réseau (moins précises) sont ignorées pendant ce temps. */
@@ -1302,5 +1617,12 @@ class MainActivity : AppCompatActivity(), LocationListener {
         const val OFFLINE_MAP_MARGIN_M = 600.0
         const val OFFLINE_MAP_MIN_RADIUS_M = 2_000.0
         const val OFFLINE_MAP_MAX_RADIUS_M = 6_000.0
+        // Vibrations de proximité : de 120 m (une impulsion légère toutes les 2,5 s) à 10 m (fortes, rapprochées)
+        const val HAPTIC_RANGE_M = 120.0
+        const val HAPTIC_CLOSE_M = 10.0
+        const val HAPTIC_MIN_INTERVAL_MS = 350.0
+        const val HAPTIC_MAX_INTERVAL_MS = 2_500.0
+        /** Cache bonus repérée : deux petites impulsions. */
+        val BONUS_PATTERN = longArrayOf(0, 70, 90, 70)
     }
 }

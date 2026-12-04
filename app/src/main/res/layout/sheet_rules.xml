@@ -176,6 +176,74 @@
             style="@style/RM.RuleBody"
             android:text="@string/item_extra_life_body" />
 
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/item_ammo"
+            app:drawableStartCompat="@drawable/ic_ammo"
+            app:drawableTint="@color/blood" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/item_ammo_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/item_glue"
+            app:drawableStartCompat="@drawable/ic_glue"
+            app:drawableTint="@color/glue" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/item_glue_body" />
+
+        <!-- Pour s'en sortir -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="@string/rules_more"
+            android:textAppearance="@style/TextAppearance.RM.Caption" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_bonus_title"
+            app:drawableStartCompat="@drawable/ic_bonus"
+            app:drawableTint="@color/bonus" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_bonus_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_shove_title"
+            app:drawableStartCompat="@drawable/ic_shove"
+            app:drawableTint="@color/toxic" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_shove_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_day_title"
+            app:drawableStartCompat="@drawable/ic_moon"
+            app:drawableTint="@color/loot" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_day_body" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_pocket_title"
+            app:drawableStartCompat="@drawable/ic_bolt"
+            app:drawableTint="@color/loot" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_pocket_body" />
+
         <!-- Les modes -->
         <TextView
             android:layout_width="wrap_content"
@@ -213,5 +281,15 @@
         <TextView
             style="@style/RM.RuleBody"
             android:text="@string/mode_daily_hint" />
+
+        <TextView
+            style="@style/RM.RuleTitle"
+            android:text="@string/rules_training_title"
+            app:drawableStartCompat="@drawable/ic_pacer"
+            app:drawableTint="@color/loot" />
+
+        <TextView
+            style="@style/RM.RuleBody"
+            android:text="@string/rules_training_body" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

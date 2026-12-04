@@ -19,4 +19,15 @@ object Format {
     fun distance(meters: Double, locale: Locale = Locale.getDefault()): String =
         if (meters < 1000) String.format(locale, "%d m", meters.toInt())
         else String.format(locale, "%.2f km", meters / 1000)
+
+    /** Allure « 5:45 » (minutes:secondes par km). */
+    fun pace(secondsPerKm: Int): String = String.format(Locale.ROOT, "%d:%02d", secondsPerKm / 60, secondsPerKm % 60)
+
+    /** Allure moyenne d'une course, ou null si trop courte pour être significative. */
+    fun averagePace(durationMs: Long, meters: Double): String? {
+        if (meters < MIN_PACE_DISTANCE_M || durationMs <= 0) return null
+        return pace((durationMs / 1000.0 / (meters / 1000)).toInt())
+    }
+
+    private const val MIN_PACE_DISTANCE_M = 100.0
 }

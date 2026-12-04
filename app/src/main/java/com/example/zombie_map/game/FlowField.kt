@@ -58,6 +58,9 @@ class FlowField(private val graph: RoadGraph, private val maxDistanceMeters: Dou
     fun nextTowardRoot(node: Int): Int = if (node in 0 until graph.size) next[node] else -1
 
     fun isReachable(node: Int) = distanceToRoot(node) < Double.POSITIVE_INFINITY
+
+    /** Tous les nœuds atteints depuis la racine (dans la limite de distance). */
+    fun reachedNodes(): IntArray = touchedList
 }
 
 /** Tas binaire (min) de nœuds indexés par distance, sans allocation par élément. */

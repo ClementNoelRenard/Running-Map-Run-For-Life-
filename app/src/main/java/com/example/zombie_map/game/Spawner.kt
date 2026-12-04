@@ -1,9 +1,11 @@
 package com.example.zombie_map.game
 
+import kotlin.math.PI
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Place zombies, sacs et extraction : sur des points de rue si le plan est connu,
+ * Place zombies, sacs, caches et extraction : sur des points de rue si le plan est connu,
  * sinon n'importe où dans la zone.
  */
 class Spawner(roads: RoadGraph?, private val random: Random) {
@@ -26,6 +28,79 @@ class Spawner(roads: RoadGraph?, private val random: Random) {
             }
         }
         return List(count) { GeoMath.randomPointInRing(center, minMeters, maxMeters, random) to -1 }
+    }
+
+    /**
+     * Un point que le joueur peut rejoindre depuis [from] : sur une rue, à une distance À PIED (par
+     * les rues) comprise entre [minMeters] et [maxMeters], dans la zone de jeu si possible et, si
+     * [heading] est donné, plutôt devant lui (à moins de [aheadRad] de sa direction de course).
+     * Sans plan des rues : un point au hasard à vol d'oiseau.
+     */
+    fun reachable(
+        from: LatLon,
+        minMeters: Double,
+        maxMeters: Double,
+        zoneCenter: LatLon,
+        zoneRadius: Double,
+        heading: Double? = null,
+        aheadRad: Double = PI / 2,
+    ): LatLon {
+        val g = graph
+        if (g != null) {
+            val root = g.nearestNode(from)
+            if (root >= 0) {
+                val field = FlowField(g, maxMeters)
+                field.compute(root)
+                // Par les rues entre min et max, sans tomber à deux pas à vol d'oiseau (rue en lacet)
+                val all = field.reachedNodes().filter { node ->
+                    field.distanceToRoot(node) >= minMeters &&
+                        GeoMath.distanceMeters(from, g.position(node)) >= minMeters / 2
+                }
+                val inZone = all.filter { GeoMath.distanceMeters(zoneCenter, g.position(it)) <= zoneRadius }
+                    .ifEmpty { all }
+                val ahead = if (heading == null) inZone else inZone.filter {
+                    GeoMath.angleBetween(GeoMath.bearingRad(from, g.position(it)), heading) <= aheadRad
+                }
+                val pool = ahead.ifEmpty { inZone }
+                if (pool.isNotEmpty()) return g.position(pool[random.nextInt(pool.size)])
+            }
+        }
+        return randomPointNear(from, minMeters, maxMeters, zoneCenter, zoneRadius, heading, aheadRad)
+    }
+
+    /** Sans plan : point au hasard dans l'anneau, dans la zone et devant si possible (quelques essais). */
+    private fun randomPointNear(
+        from: LatLon, minMeters: Double, maxMeters: Double,
+        zoneCenter: LatLon, zoneRadius: Double, heading: Double?, aheadRad: Double,
+    ): LatLon {
+        var fallback: LatLon? = null
+        repeat(RANDOM_TRIES) {
+            val candidate = if (heading != null) {
+                val bearing = heading + (random.nextDouble() * 2 - 1) * aheadRad
+                val min2 = minMeters * minMeters
+                val max2 = maxMeters * maxMeters
+                GeoMath.destination(from, bearing, sqrt(min2 + random.nextDouble() * (max2 - min2)))
+            } else {
+                GeoMath.randomPointInRing(from, minMeters, maxMeters, random)
+            }
+            if (fallback == null) fallback = candidate
+            if (GeoMath.distanceMeters(zoneCenter, candidate) <= zoneRadius) return candidate
+        }
+        return fallback!!
+    }
+
+    /**
+     * Quartier animé = grosse horde : rapport entre la densité de rues autour de [center] et une
+     * densité de référence (racine carrée, bornée). 1 sans plan des rues.
+     */
+    fun roadDensityFactor(center: LatLon, radiusMeters: Double): Double {
+        val g = graph ?: return 1.0
+        val nodes = g.nodesInRing(center, 0.0, radiusMeters).size
+        val areaKm2 = PI * (radiusMeters / 1000) * (radiusMeters / 1000)
+        if (areaKm2 <= 0.0) return 1.0
+        val density = nodes / areaKm2
+        return sqrt(density / Tuning.ROAD_DENSITY_REFERENCE_PER_KM2)
+            .coerceIn(Tuning.ROAD_DENSITY_FACTOR_MIN, Tuning.ROAD_DENSITY_FACTOR_MAX)
     }
 
     fun zombies(center: LatLon, minMeters: Double, maxMeters: Double, count: Int): List<Zombie> =
@@ -53,5 +128,9 @@ class Spawner(roads: RoadGraph?, private val random: Random) {
             val tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp
         }
         return pool.take(count)
+    }
+
+    private companion object {
+        const val RANDOM_TRIES = 20
     }
 }

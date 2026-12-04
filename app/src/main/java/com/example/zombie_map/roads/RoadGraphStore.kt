@@ -78,7 +78,8 @@ class RoadGraphStore(
 
     private companion object {
         const val MAGIC = 0x524D5247 // « RMRG »
-        const val VERSION = 1
+        /** 2 : voies privées, allées et parkings exclus (les anciens plans sont retéléchargés). */
+        const val VERSION = 2
         const val EXTENSION = ".roads"
     }
 }

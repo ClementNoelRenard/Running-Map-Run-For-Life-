@@ -12,11 +12,11 @@ android {
         applicationId = "com.example.zombie_map"
         minSdk = 26    // Android 8.0
         targetSdk = 36 // Android 16
-        versionCode = 11
-        versionName = "1.1"
+        versionCode = 12
+        versionName = "1.2"
 
         ndk {
-            // Moteur de carte natif (MapLibre) : téléphones ARM 64/32 bits + émulateurs x86_64
+            // Moteur de carte natif (MapLibre) : tÃ©lÃ©phones ARM 64/32 bits + Ã©mulateurs x86_64
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
@@ -46,9 +46,9 @@ dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.material)
     implementation(libs.maplibre.android) // carte vectorielle, 3D, hors ligne
-    implementation(libs.okhttp)           // client HTTP de MapLibre (User-Agent, limite de requêtes)
+    implementation(libs.okhttp)           // client HTTP de MapLibre (User-Agent, limite de requÃªtes)
     implementation(libs.gson)             // lecture en flux du plan des rues (Overpass)
-    implementation(libs.health.connect)   // export des courses vers Santé Connect
+    implementation(libs.health.connect)   // export des courses vers SantÃ© Connect
     implementation(libs.coroutines.android)
 
     testImplementation(libs.junit)

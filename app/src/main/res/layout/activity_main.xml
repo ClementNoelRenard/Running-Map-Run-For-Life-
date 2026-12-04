@@ -112,6 +112,40 @@
                     app:icon="@drawable/ic_pause" />
             </LinearLayout>
 
+            <!-- Boussole vers l'objectif (sac, ravitaillement ou extraction) : flèche + distance -->
+            <LinearLayout
+                android:id="@+id/targetPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_pill"
+                android:backgroundTint="@color/glass"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="5dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ImageView
+                    android:id="@+id/targetArrow"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_arrow_up"
+                    app:tint="@color/loot" />
+
+                <TextView
+                    android:id="@+id/txtTarget"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:textAppearance="@style/TextAppearance.RM.Caption"
+                    android:textColor="@color/loot"
+                    android:textStyle="bold"
+                    tools:text="SAC · 180 M" />
+            </LinearLayout>
+
             <!-- Alerte : zombies à tes trousses -->
             <TextView
                 android:id="@+id/txtHunted"
@@ -200,6 +234,37 @@
                     android:gravity="end"
                     android:orientation="vertical">
 
+                    <!-- Poussée : se recharge en courant (texte = énergie en %) -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnShove"
+                        style="@style/Widget.RM.Button.Item"
+                        android:contentDescription="@string/hud_shove"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_shove"
+                        tools:text="65 %"
+                        tools:visibility="visible" />
+
+                    <!-- Tir : actif seulement quand un zombie est à portée -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnShoot"
+                        style="@style/Widget.RM.Button.Item"
+                        android:contentDescription="@string/hud_shoot"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_ammo"
+                        app:iconTint="@color/blood"
+                        app:strokeColor="@color/blood"
+                        tools:text="×3"
+                        tools:visibility="visible" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnGlue"
+                        style="@style/Widget.RM.Button.Item"
+                        android:contentDescription="@string/item_glue"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_glue"
+                        tools:text="×1"
+                        tools:visibility="visible" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnLure"
                         style="@style/Widget.RM.Button.Item"
@@ -269,6 +334,7 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/livesColumn"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -326,6 +392,7 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/lblObjectivesCaption"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/caption_bags"
@@ -390,13 +457,13 @@
             android:text="@string/pause_resume"
             app:icon="@drawable/ic_play" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAbandon"
-            style="@style/Widget.RM.Button.Danger"
+        <!-- Terminer la partie : il faut glisser jusqu'au bout (pas d'arrêt par erreur) -->
+        <com.example.zombie_map.SlideToConfirmView
+            android:id="@+id/slideStop"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/pause_abandon" />
+            android:layout_height="64dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/pause_slide_stop" />
     </LinearLayout>
 
     <!-- ===================== FIN DE PARTIE ===================== -->
@@ -569,6 +636,7 @@
                     android:padding="12dp">
 
                     <ImageView
+                        android:id="@+id/resultBagsIcon"
                         android:layout_width="20dp"
                         android:layout_height="20dp"
                         android:importantForAccessibility="no"
@@ -584,6 +652,7 @@
                         tools:text="5/5" />
 
                     <TextView
+                        android:id="@+id/resultBagsCaption"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/caption_bags"
@@ -728,6 +797,21 @@
                     android:textStyle="bold"
                     tools:text="RANG : COUREUR · 12,4 KM" />
 
+                <!-- Objectif de la semaine (sauter une semaine ne remet rien à zéro) -->
+                <TextView
+                    android:id="@+id/lblWeekly"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_pill"
+                    android:backgroundTint="@color/toxic_soft"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="5dp"
+                    android:textAppearance="@style/TextAppearance.RM.Caption"
+                    android:textColor="@color/toxic"
+                    android:textStyle="bold"
+                    tools:text="SEMAINE : 3,2 / 10 KM" />
+
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.RM.Card"
                     android:layout_width="match_parent"
@@ -762,6 +846,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="@string/mode_classic"
+                                android:textSize="16sp"
                                 app:icon="@drawable/ic_flag" />
 
                             <com.google.android.material.button.MaterialButton
@@ -771,6 +856,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="@string/mode_survival"
+                                android:textSize="16sp"
                                 app:icon="@drawable/ic_skull" />
 
                             <com.google.android.material.button.MaterialButton
@@ -780,7 +866,18 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="@string/mode_daily"
+                                android:textSize="16sp"
                                 app:icon="@drawable/ic_calendar" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnModeTraining"
+                                style="@style/Widget.RM.Button.Toggle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/mode_training"
+                                android:textSize="16sp"
+                                app:icon="@drawable/ic_pacer" />
                         </com.google.android.material.button.MaterialButtonToggleGroup>
 
                         <TextView
@@ -790,6 +887,76 @@
                             android:layout_marginTop="8dp"
                             android:textAppearance="@style/TextAppearance.RM.Body"
                             tools:text="@string/mode_classic_hint" />
+
+                        <!-- Jour ou nuit (heure du téléphone) : la horde ne se comporte pas pareil -->
+                        <TextView
+                            android:id="@+id/lblPeriod"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_tile"
+                            android:drawablePadding="10dp"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
+                            android:textColor="@color/ink"
+                            android:textSize="14sp"
+                            tools:text="JOUR : horde nombreuse et rapide, mais elle perd vite ta trace." />
+
+                        <!-- Mode lièvre : allure visée -->
+                        <LinearLayout
+                            android:id="@+id/trainingSection"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:orientation="vertical"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="bottom"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="4dp"
+                                    android:layout_weight="1"
+                                    android:text="@string/caption_pace"
+                                    android:textAppearance="@style/TextAppearance.RM.Caption" />
+
+                                <TextView
+                                    android:id="@+id/lblPace"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textAppearance="@style/TextAppearance.RM.Headline"
+                                    android:textColor="@color/loot"
+                                    tools:text="6:00 /KM" />
+                            </LinearLayout>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/seekPace"
+                                style="@style/Widget.RM.Slider"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:contentDescription="@string/caption_pace"
+                                android:stepSize="15"
+                                android:value="360"
+                                android:valueFrom="240"
+                                android:valueTo="540"
+                                app:thumbColor="@color/loot"
+                                app:trackColorActive="@color/loot"
+                                app:haloColor="@color/loot_soft" />
+
+                            <TextView
+                                android:id="@+id/lblPaceHint"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textAppearance="@style/TextAppearance.RM.Body"
+                                tools:text="Soit 10,0 km/h. Le lièvre part 15 s après toi." />
+                        </LinearLayout>
 
                         <!-- Défi du jour : réglages imposés -->
                         <LinearLayout
@@ -1069,6 +1236,21 @@
             android:text="@string/loading_hint"
             android:textAlignment="center"
             android:textAppearance="@style/TextAppearance.RM.Body" />
+
+        <!-- Rappel de sécurité avant chaque partie -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_tile"
+            android:drawablePadding="10dp"
+            android:gravity="center_vertical"
+            android:padding="14dp"
+            android:text="@string/loading_safety"
+            android:textColor="@color/loot"
+            android:textSize="14sp"
+            app:drawableStartCompat="@drawable/ic_bolt"
+            app:drawableTint="@color/loot" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSkipLoading"

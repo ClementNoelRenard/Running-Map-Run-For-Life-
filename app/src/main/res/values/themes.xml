@@ -94,19 +94,6 @@
         <item name="iconPadding">8dp</item>
     </style>
 
-    <style name="Widget.RM.Button.Danger" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="strokeColor">@color/blood</item>
-        <item name="android:textColor">@color/blood</item>
-        <item name="iconTint">@color/blood</item>
-        <item name="fontFamily">@font/bebas_neue</item>
-        <item name="android:fontFamily">@font/bebas_neue</item>
-        <item name="android:textSize">20sp</item>
-        <item name="android:letterSpacing">0.08</item>
-        <item name="android:minHeight">52dp</item>
-        <item name="cornerRadius">16dp</item>
-        <item name="iconGravity">textStart</item>
-    </style>
-
     <!-- Bouton rond du HUD (3D, pause) -->
     <style name="Widget.RM.Button.Hud" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
         <item name="backgroundTint">@color/night_600</item>

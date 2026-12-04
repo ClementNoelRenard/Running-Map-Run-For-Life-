@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Munitions (trois cartouches) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M4,10C4,7.5 5,5.5 6,4C7,5.5 8,7.5 8,10V20H4Z M4,11h4v1.2h-4z M10,10C10,7.5 11,5.5 12,4C13,5.5 14,7.5 14,10V20H10Z M10,11h4v1.2h-4z M16,10C16,7.5 17,5.5 18,4C19,5.5 20,7.5 20,10V20H16Z M16,11h4v1.2h-4z" />
+</vector>
